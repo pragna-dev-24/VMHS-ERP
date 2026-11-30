@@ -101,7 +101,46 @@ class StudentSerializer(serializers.ModelSerializer):
 
         return attrs
 
+class StudentPortalProfileSerializer(serializers.ModelSerializer):
+    parent_name = serializers.SerializerMethodField()
+    academic_year_name = serializers.CharField(
+        source="academic_year.name",
+        read_only=True
+    )
+    school_class_name = serializers.CharField(
+        source="school_class.name",
+        read_only=True
+    )
+    section_name = serializers.CharField(
+        source="section.name",
+        read_only=True,
+        allow_null=True
+    )
 
+    class Meta:
+        model = Student
+        fields = [
+            "id",
+            "admission_number",
+            "first_name",
+            "last_name",
+            "date_of_birth",
+            "gender",
+            "email",
+            "phone",
+            "address",
+            "parent_name",
+            "academic_year_name",
+            "school_class_name",
+            "section_name",
+            "admission_date",
+        ]
+
+    def get_parent_name(self, obj):
+        if not obj.parent:
+            return ""
+        return f"{obj.parent.first_name} {obj.parent.last_name}".strip()
+    
 class AttendanceSerializer(serializers.ModelSerializer):
     student_name = serializers.SerializerMethodField()
     admission_number = serializers.CharField(
@@ -205,3 +244,32 @@ class NoticeSerializer(serializers.ModelSerializer):
     class Meta:
         model = Notice
         fields = "__all__"
+class StudentPortalProfileSerializer(serializers.ModelSerializer):
+    academic_year_name = serializers.CharField(
+        source="academic_year.name",
+        read_only=True
+    )
+    school_class_name = serializers.CharField(
+        source="school_class.name",
+        read_only=True
+    )
+    section_name = serializers.CharField(
+        source="section.name",
+        read_only=True,
+        allow_null=True
+    )
+
+    class Meta:
+        model = Student
+        fields = [
+            "id",
+            "admission_number",
+            "first_name",
+            "last_name",
+            "date_of_birth",
+            "gender",
+            "academic_year_name",
+            "school_class_name",
+            "section_name",
+            "admission_date",
+        ]

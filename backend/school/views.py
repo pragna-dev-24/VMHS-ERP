@@ -38,8 +38,13 @@ from .serializers import (
     ExamSerializer,
     ResultSerializer,
     NoticeSerializer,
+    StudentPortalProfileSerializer,
 )
-
+def get_logged_in_student(user):
+    try:
+        return Student.objects.get(user=user)
+    except Student.DoesNotExist:
+        return None
 
 class BaseViewSet(viewsets.ModelViewSet):
     permission_classes = [RoleBasedModelPermissions]
@@ -168,6 +173,24 @@ def dashboard_stats(request):
 def current_user(request):
     user = request.user
 
+    # Identify student accounts separately from staff accounts.
+    try:
+        student = user.student_profile
+    except Student.DoesNotExist:
+        student = None
+
+    if student:
+        return Response({
+            "id": user.id,
+            "username": user.username,
+            "is_superuser": user.is_superuser,
+            "role": "Student",
+            "roles": ["Student"],
+            "is_student": True,
+            "student_id": student.id,
+            "admission_number": student.admission_number,
+        })
+
     groups = list(user.groups.values_list("name", flat=True))
 
     if user.is_superuser and "Admin" not in groups:
@@ -179,4 +202,77 @@ def current_user(request):
         "is_superuser": user.is_superuser,
         "role": groups[0] if groups else "No Role",
         "roles": groups,
+        "is_student": False,
     })
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def student_portal_profile(request):
+    student = get_logged_in_student(request.user)
+    if student is None:
+        return Response(
+            {"detail": "This account is not linked to a student."},
+            status=403
+        )
+
+    return Response(StudentPortalProfileSerializer(student).data)
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def student_portal_attendance(request):
+    student = get_logged_in_student(request)
+
+    if student is None:
+        return Response(
+            {"detail": "This account is not linked to a student."},
+            status=403
+        )
+
+    records = Attendance.objects.filter(
+        student=student
+    ).order_by("-date")
+
+    return Response(AttendanceSerializer(records, many=True).data)
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def student_portal_payments(request):
+    student = get_logged_in_student(request)
+
+    if student is None:
+        return Response(
+            {"detail": "This account is not linked to a student."},
+            status=403
+        )
+
+    records = Payment.objects.filter(
+        student=student
+    ).select_related("student", "fee_structure").order_by("-payment_date")
+
+    return Response(PaymentSerializer(records, many=True).data)
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def student_portal_results(request):
+    student = get_logged_in_student(request)
+
+    if student is None:
+        return Response(
+            {"detail": "This account is not linked to a student."},
+            status=403
+        )
+
+    records = Result.objects.filter(
+        student=student
+    ).select_related(
+        "student",
+        "exam",
+        "exam__subject",
+        "exam__academic_year",
+        "exam__school_class"
+    ).order_by("-exam__exam_date")
+
+    return Response(ResultSerializer(records, many=True).data)

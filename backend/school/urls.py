@@ -19,6 +19,10 @@ from .views import (
     ExamViewSet,
     ResultViewSet,
     NoticeViewSet,
+    student_portal_profile,
+student_portal_attendance,
+student_portal_payments,
+student_portal_results,
 )
 
 router = DefaultRouter()
@@ -41,5 +45,9 @@ urlpatterns = [
     path("login/", obtain_auth_token, name="api-login"),
     path("dashboard/", dashboard_stats, name="dashboard-stats"),
     path("me/", current_user, name="current-user"),
+    path("student-portal/profile/", student_portal_profile, name="student-portal-profile"),
+    path("student-portal/attendance/", student_portal_attendance, name="student-portal-attendance"),
+    path("student-portal/payments/", student_portal_payments, name="student-portal-payments"),
+    path("student-portal/results/", student_portal_results, name="student-portal-results"),
     path("", include(router.urls)),
 ]

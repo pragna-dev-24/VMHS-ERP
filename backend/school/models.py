@@ -1,6 +1,6 @@
 
 from django.db import models
-
+from django.conf import settings
 
 class AcademicYear(models.Model):
     name = models.CharField(max_length=20, unique=True)
@@ -87,6 +87,15 @@ class Student(models.Model):
         max_length=30,
         unique=True
     )
+
+    user = models.OneToOneField(
+    settings.AUTH_USER_MODEL,
+    on_delete=models.SET_NULL,
+    null=True,
+    blank=True,
+    related_name="student_profile"
+)
+
     first_name = models.CharField(max_length=100)
     last_name = models.CharField(max_length=100, blank=True)
     date_of_birth = models.DateField(null=True, blank=True)

@@ -172,80 +172,102 @@ const modules = [
   },
 ];
 
+const pageModules = [
+  { key: "students", title: "Students", icon: GraduationCap },
+  { key: "teachers", title: "Teachers", icon: Users },
+  { key: "parents", title: "Parents", icon: UserRound },
+  { key: "classes", title: "Classes", icon: School },
+  { key: "academic-years", title: "Academic Years", icon: CalendarCheck },
+  { key: "subjects", title: "Subjects", icon: BookOpen },
+  { key: "attendance", title: "Attendance", icon: CalendarCheck },
+  { key: "payments", title: "Payments", icon: Wallet },
+  { key: "results", title: "Results", icon: ClipboardList },
+  { key: "notices", title: "Notices", icon: Bell },
+];
+
+const PAGE_MODULES = {
+  students: ["students"],
+  teachers: ["teachers"],
+  parents: ["parents"],
+  classes: ["classes", "sections"],
+  "academic-years": ["academic-years"],
+  subjects: ["subjects"],
+  attendance: ["attendance"],
+  payments: ["fee-structures", "payments"],
+  results: ["results"],
+  notices: ["exams", "notices"],
+};
+
 const navItems = [
   { key: "dashboard", title: "Dashboard", icon: LayoutDashboard },
-  ...modules.map((item) => ({
-    key: item.key, title: item.title, icon: item.icon,
-  })),
+  ...pageModules,
 ];
+
 const ROLE_ACCESS = {
   Admin: [
-    "dashboard",
-    "students",
-    "teachers",
-    "parents",
-    "classes",
-    "sections",
-    "academic-years",
-    "subjects",
-    "attendance",
-    "fee-structures",
-    "payments",
-    "exams",
-    "results",
-    "notices",
+    "dashboard", "students", "teachers", "parents", "classes",
+    "academic-years", "subjects", "attendance", "payments",
+    "results", "notices",
   ],
 
   Principal: [
-    "dashboard",
-    "students",
-    "teachers",
-    "parents",
-    "classes",
-    "sections",
-    "academic-years",
-    "subjects",
-    "attendance",
-    "fee-structures",
-    "payments",
-    "exams",
-    "results",
-    "notices",
+    "dashboard", "students", "teachers", "parents", "classes",
+    "academic-years", "subjects", "attendance", "payments",
+    "results", "notices",
   ],
 
   Teacher: [
-    "dashboard",
-    "students",
-    "classes",
-    "sections",
-    "subjects",
-    "attendance",
-    "exams",
-    "results",
-    "notices",
+    "dashboard", "students", "classes", "subjects",
+    "attendance", "results", "notices",
   ],
 
   Accountant: [
-    "dashboard",
-    "students",
-    "parents",
-    "classes",
-    "sections",
-    "academic-years",
-    "fee-structures",
-    "payments",
+    "dashboard", "students", "parents", "classes",
+    "academic-years", "payments", "notices",
   ],
 
   Receptionist: [
-    "dashboard",
-    "students",
-    "teachers",
-    "parents",
-    "classes",
-    "sections",
-    "academic-years",
+    "dashboard", "students", "teachers", "parents",
+    "classes", "academic-years",
   ],
 };
+
+const WRITE_ACCESS = {
+  Admin: {
+    "*": ["add", "change", "delete"],
+  },
+
+  Principal: {
+    attendance: ["add", "change"],
+    results: ["add", "change"],
+    notices: ["add", "change"],
+  },
+
+  Teacher: {
+    attendance: ["add", "change"],
+    results: ["add", "change"],
+  },
+
+  Accountant: {
+    "fee-structures": ["add", "change"],
+    payments: ["add", "change"],
+  },
+
+  Receptionist: {
+    students: ["add", "change"],
+    parents: ["add", "change"],
+  },
+};
+
+function canDo(role, moduleKey, action) {
+  const permissions = WRITE_ACCESS[role] || {};
+
+  return (
+    permissions["*"]?.includes(action) ||
+    permissions[moduleKey]?.includes(action) ||
+    false
+  );
+}
 
 function getRows(data) {
   if (Array.isArray(data)) return data;
@@ -358,7 +380,7 @@ function StatCard({ title, value, icon: Icon, note }) {
   );
 }
 
-function Dashboard({ onNavigate }) {
+function Dashboard({ onNavigate, role }) {
   const [data, setData] = useState({
     students: [], teachers: [], classes: [], attendance: [],
     payments: [], notices: [], exams: [],
@@ -371,14 +393,35 @@ function Dashboard({ onNavigate }) {
     setError("");
 
     try {
-      const endpoints = [
-        "students/", "teachers/", "classes/", "attendance/",
-        "payments/", "notices/", "exams/",
-      ];
+      const roleEndpoints = {
+  Admin: ["students", "teachers", "classes", "attendance", "payments", "notices", "exams"],
+  Principal: ["students", "teachers", "classes", "attendance", "payments", "notices", "exams"],
+  Teacher: ["students", "classes", "attendance", "notices", "exams"],
+  Accountant: ["students", "classes", "payments"],
+  Receptionist: ["students", "teachers", "classes"],
+};
 
-      const responses = await Promise.all(endpoints.map((url) => api.get(url)));
-      const keys = ["students", "teachers", "classes", "attendance", "payments", "notices", "exams"];
-      const result = {};
+const keys = roleEndpoints[role] || ["students", "classes"];
+
+const responses = await Promise.all(
+  keys.map((key) => api.get(`${key}/`))
+);
+
+const result = {
+  students: [],
+  teachers: [],
+  classes: [],
+  attendance: [],
+  payments: [],
+  notices: [],
+  exams: [],
+};
+
+keys.forEach((key, index) => {
+  result[key] = getRows(responses[index].data);
+});
+
+setData(result);
 
       keys.forEach((key, index) => {
         result[key] = getRows(responses[index].data);
@@ -390,7 +433,7 @@ function Dashboard({ onNavigate }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [role]);
 
   useEffect(() => {
     const timer = setTimeout(loadDashboard, 0);
@@ -675,7 +718,15 @@ function RecordForm({ module, record, lookup, onSave, onClose, saving }) {
   );
 }
 
-function ModulePage({ module, lookup, onDataChanged }) {
+function ModulePage({
+  module,
+  lookup,
+  onDataChanged,
+  canAdd,
+  canEdit,
+  canDelete,
+}) {
+
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -778,9 +829,11 @@ function ModulePage({ module, lookup, onDataChanged }) {
           <h1>{module.title}</h1>
           <p>Manage {module.title.toLowerCase()} records.</p>
         </div>
-        <button className="primary-button" onClick={openAdd}>
-          <Plus size={17} /> Add {module.title.slice(0, -1)}
-        </button>
+        {canAdd && (
+          <button className="primary-button" onClick={openAdd}>
+            <Plus size={17} /> Add {module.title.slice(0, -1)}
+          </button>
+        )}
       </div>
 
       <div className="content-card">
@@ -837,12 +890,20 @@ function ModulePage({ module, lookup, onDataChanged }) {
                     ))}
                     <td>
                       <div className="row-actions">
-                        <button className="icon-button edit-button" title="Edit" onClick={() => openEdit(record)}>
-                          <Pencil size={16} />
-                        </button>
-                        <button className="icon-button delete-button" title="Delete" onClick={() => deleteRecord(record)}>
-                          <Trash2 size={16} />
-                        </button>
+                        {canEdit && (
+  <button
+    className="icon-button edit-button"
+    title="Edit"
+    onClick={() => openEdit(record)}
+  >
+    <Pencil size={16} />
+  </button>
+)}
+                        {canDelete && (
+                          <button className="icon-button delete-button" title="Delete" onClick={() => deleteRecord(record)}>
+                            <Trash2 size={16} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -872,6 +933,52 @@ function ModulePage({ module, lookup, onDataChanged }) {
   );
 }
 
+function GroupedModulePage({ pageKey, lookup, onDataChanged, role }) {
+  const moduleKeys = PAGE_MODULES[pageKey] || [];
+
+  const [selectedModule, setSelectedModule] = useState(
+    moduleKeys[0] || ""
+  );
+
+  const activeModule = modules.find(
+    (item) => item.key === selectedModule
+  );
+
+  return (
+    <div>
+      <div className="module-tabs">
+        {moduleKeys.map((key) => {
+          const item = modules.find((module) => module.key === key);
+
+          return (
+            <button
+              key={key}
+              className={`module-tab ${
+                selectedModule === key ? "active" : ""
+              }`}
+              onClick={() => setSelectedModule(key)}
+            >
+              {item?.title}
+            </button>
+          );
+        })}
+      </div>
+
+      {activeModule && (
+        <ModulePage
+          key={activeModule.key}
+          module={activeModule}
+          lookup={lookup}
+          onDataChanged={onDataChanged}
+          canAdd={canDo(role, activeModule.key, "add")}
+          canEdit={canDo(role, activeModule.key, "change")}
+          canDelete={canDo(role, activeModule.key, "delete")}
+        />
+      )}
+    </div>
+  );
+}
+
 export default function App() {
   const [authenticated, setAuthenticated] = useState(
     Boolean(localStorage.getItem("vmhs_token"))
@@ -881,7 +988,35 @@ export default function App() {
   const [lookup, setLookup] = useState({});
   const [lookupError, setLookupError] = useState("");
   const [currentUser, setCurrentUser] = useState(null);
-const [userError, setUserError] = useState("");
+  const [, setUserError] = useState("");
+
+    useEffect(() => {
+    if (!authenticated) return;
+
+    let active = true;
+
+    async function loadCurrentUser() {
+      try {
+        const user = await getCurrentUser();
+
+        if (active) {
+          setCurrentUser(user);
+          setUserError("");
+        }
+      } catch (error) {
+        if (active) {
+          setUserError(getErrorMessage(error));
+        }
+      }
+    }
+
+    loadCurrentUser();
+
+    return () => {
+      active = false;
+    };
+  }, [authenticated]);
+
 
   const loadLookup = useCallback(async () => {
     const sources = [
@@ -906,22 +1041,20 @@ const [userError, setUserError] = useState("");
     }
   }, []);
 
-  useEffect(() => {
-  function handleSessionExpired() {
-    setAuthenticated(false);
-    setActivePage("dashboard");
-    setLookup({});
-  }
+    useEffect(() => {
+    function handleSessionExpired() {
+      setAuthenticated(false);
+      setCurrentUser(null);
+      setActivePage("dashboard");
+      setLookup({});
+    }
 
-  window.addEventListener("vmhs-session-expired", handleSessionExpired);
+    window.addEventListener("vmhs-session-expired", handleSessionExpired);
 
-  return () => {
-    window.removeEventListener(
-      "vmhs-session-expired",
-      handleSessionExpired
-    );
-  };
-}, []);
+    return () => {
+      window.removeEventListener("vmhs-session-expired", handleSessionExpired);
+    };
+  }, []);
 
   useEffect(() => {
     if (!authenticated) return;
@@ -932,16 +1065,37 @@ const [userError, setUserError] = useState("");
   function handleLogout() {
   logoutUser();
   setAuthenticated(false);
+  setCurrentUser(null);
   setActivePage("dashboard");
   setLookup({});
 }
 
-  if (!authenticated) {
+
+if (!authenticated) {
   return <LoginScreen onLogin={() => setAuthenticated(true)} />;
 }
 
-const activeModule = modules.find((item) => item.key === activePage);
+const activePageInfo = pageModules.find(
+  (item) => item.key === activePage
+);
+
+const activeModule = modules.find(
+  (item) => item.key === activePage
+);
+
+const userRole = currentUser?.roles?.includes("Admin")
+  ? "Admin"
+  : currentUser?.role;
+
+const allowedPages = ROLE_ACCESS[userRole] || ["dashboard"];
+
+const visibleNavItems = navItems.filter((item) =>
+  allowedPages.includes(item.key)
+);
+
 return (
+
+
   <div className="app">
       {sidebarOpen && (
         <button
@@ -960,7 +1114,7 @@ return (
 
         <div className="nav-label">MAIN MENU</div>
         <nav className="sidebar-nav">
-          {navItems.map((item) => {
+          {visibleNavItems.map((item) => {
             const Icon = item.icon;
             return (
               <button
@@ -993,10 +1147,22 @@ return (
         <header className="topbar">
           <div className="topbar-left">
             <button className="icon-button menu-toggle" onClick={() => setSidebarOpen(true)}><Menu size={22} /></button>
-            <div className="breadcrumb">VMHS <span>/</span> {activePage === "dashboard" ? "Dashboard" : activePage === "settings" ? "Settings" : activeModule?.title}</div>
+            <div className="breadcrumb">
+  VMHS <span>/</span>{" "}
+  {activePage === "dashboard"
+    ? "Dashboard"
+    : activePage === "settings"
+      ? "Settings"
+      : activePageInfo?.title || activeModule?.title || ""}
+</div>
           </div>
           <div className="topbar-right">
-            <span className="admin-label"><UserRound size={17} /> Administrator</span>
+            <span className="admin-label">
+  <UserRound size={17} />
+  {currentUser
+    ? `${currentUser.username} (${userRole || "No Role"})`
+    : "Loading user..."}
+</span>
             <button className="icon-button" title="Logout" onClick={handleLogout}><LogOut size={19} /></button>
           </div>
         </header>
@@ -1006,15 +1172,26 @@ return (
         )}
 
         {activePage === "dashboard" ? (
-          <Dashboard onNavigate={setActivePage} />
-        ) : activeModule ? (
-          <ModulePage
-            key={activeModule.key}
-            module={activeModule}
-            lookup={lookup}
-            onDataChanged={loadLookup}
-          />
-        ) : (
+  <Dashboard onNavigate={setActivePage} role={userRole} />
+) : PAGE_MODULES[activePage]?.length > 1 ? (
+  <GroupedModulePage
+    key={activePage}
+    pageKey={activePage}
+    lookup={lookup}
+    onDataChanged={loadLookup}
+    role={userRole}
+  />
+) : activeModule ? (
+  <ModulePage
+    key={activeModule.key}
+    module={activeModule}
+    lookup={lookup}
+    onDataChanged={loadLookup}
+    canAdd={canDo(userRole, activeModule.key, "add")}
+    canEdit={canDo(userRole, activeModule.key, "change")}
+    canDelete={canDo(userRole, activeModule.key, "delete")}
+  />
+) : (
           <div className="page-content">
             <div className="page-heading">
               <div><h1>Settings</h1><p>VMHS School ERP application settings.</p></div>
