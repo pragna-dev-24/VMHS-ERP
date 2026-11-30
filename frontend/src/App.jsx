@@ -1,355 +1,962 @@
 
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  LayoutDashboard,
-  Users,
-  ClipboardCheck,
-  Wallet,
-  GraduationCap,
-  Plus,
-  Search,
-  Trash2,
-  RefreshCw
+  LayoutDashboard, Users, GraduationCap, UserRound, CalendarCheck,
+  Wallet, BookOpen, ClipboardList, Bell, Settings, Search, Menu,
+  Plus, TrendingUp, School, ChevronDown, LogOut, Pencil, Trash2,
+  RefreshCw, X, LoaderCircle, AlertCircle, CheckCircle, FileText,
 } from "lucide-react";
+import api, {
+  login,
+  logout as logoutUser,
+  getErrorMessage
+} from "./api";
 
-import "./App.css";
+const modules = [
+  {
+    key: "students", title: "Students", endpoint: "students/",
+    icon: GraduationCap,
+    fields: [
+      { name: "admission_number", label: "Admission Number", required: true },
+      { name: "first_name", label: "First Name", required: true },
+      { name: "last_name", label: "Last Name" },
+      { name: "date_of_birth", label: "Date of Birth", type: "date" },
+      { name: "gender", label: "Gender", type: "select", options: ["Male", "Female", "Other"] },
+      { name: "email", label: "Email", type: "email" },
+      { name: "phone", label: "Phone" },
+      { name: "address", label: "Address", type: "textarea" },
+      { name: "parent", label: "Parent", type: "relation", source: "parents", nullable: true },
+      { name: "academic_year", label: "Academic Year", type: "relation", source: "academic-years", required: true },
+      { name: "school_class", label: "Class", type: "relation", source: "classes", required: true },
+      { name: "section", label: "Section", type: "relation", source: "sections", nullable: true },
+      { name: "admission_date", label: "Admission Date", type: "date", required: true },
+      { name: "is_active", label: "Active Student", type: "boolean" },
+    ],
+    columns: ["admission_number", "first_name", "last_name", "school_class_name", "section_name", "is_active"],
+  },
+  {
+    key: "teachers", title: "Teachers", endpoint: "teachers/",
+    icon: Users,
+    fields: [
+      { name: "employee_id", label: "Employee ID", required: true },
+      { name: "first_name", label: "First Name", required: true },
+      { name: "last_name", label: "Last Name" },
+      { name: "email", label: "Email", type: "email" },
+      { name: "phone", label: "Phone" },
+      { name: "qualification", label: "Qualification" },
+      { name: "joining_date", label: "Joining Date", type: "date" },
+      { name: "is_active", label: "Active Teacher", type: "boolean" },
+    ],
+    columns: ["employee_id", "first_name", "last_name", "email", "phone", "is_active"],
+  },
+  {
+    key: "parents", title: "Parents", endpoint: "parents/",
+    icon: UserRound,
+    fields: [
+      { name: "first_name", label: "First Name", required: true },
+      { name: "last_name", label: "Last Name" },
+      { name: "phone", label: "Phone", required: true },
+      { name: "email", label: "Email", type: "email" },
+      { name: "address", label: "Address", type: "textarea" },
+    ],
+    columns: ["first_name", "last_name", "phone", "email"],
+  },
+  {
+    key: "classes", title: "Classes", endpoint: "classes/",
+    icon: School,
+    fields: [{ name: "name", label: "Class Name", required: true }],
+    columns: ["name"],
+  },
+  {
+    key: "sections", title: "Sections", endpoint: "sections/",
+    icon: BookOpen,
+    fields: [
+      { name: "school_class", label: "Class", type: "relation", source: "classes", required: true },
+      { name: "name", label: "Section Name", required: true },
+    ],
+    columns: ["school_class_name", "name"],
+  },
+  {
+    key: "academic-years", title: "Academic Years", endpoint: "academic-years/",
+    icon: CalendarCheck,
+    fields: [
+      { name: "name", label: "Academic Year", required: true },
+      { name: "start_date", label: "Start Date", type: "date", required: true },
+      { name: "end_date", label: "End Date", type: "date", required: true },
+      { name: "is_current", label: "Current Academic Year", type: "boolean" },
+    ],
+    columns: ["name", "start_date", "end_date", "is_current"],
+  },
+  {
+    key: "subjects", title: "Subjects", endpoint: "subjects/",
+    icon: BookOpen,
+    fields: [
+      { name: "name", label: "Subject Name", required: true },
+      { name: "code", label: "Subject Code", required: true },
+      { name: "teachers", label: "Teachers", type: "multi-relation", source: "teachers" },
+    ],
+    columns: ["name", "code", "teacher_names"],
+  },
+  {
+    key: "attendance", title: "Attendance", endpoint: "attendance/",
+    icon: CalendarCheck,
+    fields: [
+      { name: "student", label: "Student", type: "relation", source: "students", required: true },
+      { name: "date", label: "Date", type: "date", required: true },
+      { name: "status", label: "Status", type: "select", options: ["Present", "Absent", "Late", "Leave"], required: true },
+      { name: "remarks", label: "Remarks" },
+    ],
+    columns: ["admission_number", "student_name", "date", "status", "remarks"],
+  },
+  {
+    key: "fee-structures", title: "Fee Structures", endpoint: "fee-structures/",
+    icon: Wallet,
+    fields: [
+      { name: "school_class", label: "Class", type: "relation", source: "classes", required: true },
+      { name: "academic_year", label: "Academic Year", type: "relation", source: "academic-years", required: true },
+      { name: "fee_type", label: "Fee Type", type: "select", options: ["Tuition", "Transport", "Examination", "Other"], required: true },
+      { name: "amount", label: "Amount", type: "number", required: true },
+      { name: "due_date", label: "Due Date", type: "date" },
+    ],
+    columns: ["school_class_name", "academic_year_name", "fee_type", "amount", "due_date"],
+  },
+  {
+    key: "payments", title: "Payments", endpoint: "payments/",
+    icon: Wallet,
+    fields: [
+      { name: "student", label: "Student", type: "relation", source: "students", required: true },
+      { name: "fee_structure", label: "Fee Structure", type: "relation", source: "fee-structures", required: true },
+      { name: "amount_paid", label: "Amount Paid", type: "number", required: true },
+      { name: "payment_date", label: "Payment Date", type: "date", required: true },
+      { name: "payment_method", label: "Payment Method", type: "select", options: ["Cash", "UPI", "Card", "Bank Transfer"], required: true },
+      { name: "receipt_number", label: "Receipt Number", required: true },
+    ],
+    columns: ["receipt_number", "admission_number", "student_name", "fee_type", "amount_paid", "payment_date", "payment_method"],
+  },
+  {
+    key: "exams", title: "Examinations", endpoint: "exams/",
+    icon: ClipboardList,
+    fields: [
+      { name: "name", label: "Exam Name", required: true },
+      { name: "academic_year", label: "Academic Year", type: "relation", source: "academic-years", required: true },
+      { name: "school_class", label: "Class", type: "relation", source: "classes", required: true },
+      { name: "subject", label: "Subject", type: "relation", source: "subjects", required: true },
+      { name: "exam_date", label: "Exam Date", type: "date", required: true },
+      { name: "max_marks", label: "Maximum Marks", type: "number", required: true },
+    ],
+    columns: ["name", "academic_year_name", "school_class_name", "subject_name", "exam_date", "max_marks"],
+  },
+  {
+    key: "results", title: "Results", endpoint: "results/",
+    icon: ClipboardList,
+    fields: [
+      { name: "exam", label: "Examination", type: "relation", source: "exams", required: true },
+      { name: "student", label: "Student", type: "relation", source: "students", required: true },
+      { name: "marks_obtained", label: "Marks Obtained", type: "number", required: true },
+      { name: "grade", label: "Grade" },
+      { name: "remarks", label: "Remarks" },
+    ],
+    columns: ["exam_name", "admission_number", "student_name", "marks_obtained", "max_marks", "grade", "remarks"],
+  },
+  {
+    key: "notices", title: "Notices", endpoint: "notices/",
+    icon: Bell,
+    fields: [
+      { name: "title", label: "Title", required: true },
+      { name: "message", label: "Message", type: "textarea", required: true },
+      { name: "audience", label: "Audience", type: "select", options: ["All", "Students", "Teachers", "Parents"] },
+      { name: "is_active", label: "Active Notice", type: "boolean" },
+    ],
+    columns: ["title", "audience", "published_date", "is_active"],
+  },
+];
 
-function App() {
-    const [backendStatus, setBackendStatus] = useState("Checking...");
+const navItems = [
+  { key: "dashboard", title: "Dashboard", icon: LayoutDashboard },
+  ...modules.map((item) => ({
+    key: item.key, title: item.title, icon: item.icon,
+  })),
+];
 
-useEffect(() => {
-  fetch("http://127.0.0.1:8000/api/students/")
-    .then(response => {
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-      return response.json();
-    })
-    .then(data => {
-      setBackendStatus("Connected");
-      console.log("Backend response:", data);
-    })
-    .catch(error => {
-      setBackendStatus("Connection failed");
-      console.error("Backend error:", error);
-    });
-}, []);
-  const [activePage, setActivePage] = useState("Dashboard");
-  const [students, setStudents] = useState([
-    { id: 1, name: "Rahul Kumar", className: "10th", phone: "9876543210" },
-    { id: 2, name: "Priya Sharma", className: "9th", phone: "9876543211" },
-    { id: 3, name: "Arjun Reddy", className: "8th", phone: "9876543212" }
-  ]);
+function getRows(data) {
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.results)) return data.results;
+  return [];
+}
 
-  const [search, setSearch] = useState("");
-  const [showForm, setShowForm] = useState(false);
-  const [newStudent, setNewStudent] = useState({
-    name: "",
-    className: "",
-    phone: ""
-  });
+function displayValue(value) {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (Array.isArray(value)) return value.join(", ") || "—";
+  if (typeof value === "object") return value.name || value.id || "—";
+  return String(value);
+}
 
-  const menu = [
-    { name: "Dashboard", icon: LayoutDashboard },
-    { name: "Students", icon: Users },
-    { name: "Attendance", icon: ClipboardCheck },
-    { name: "Fees", icon: Wallet }
-  ];
+function getRecordLabel(record, source) {
+  if (!record) return "";
 
-  function addStudent(e) {
-    e.preventDefault();
-
-    if (!newStudent.name || !newStudent.className) return;
-
-    setStudents([
-      ...students,
-      { ...newStudent, id: Date.now() }
-    ]);
-
-    setNewStudent({ name: "", className: "", phone: "" });
-    setShowForm(false);
+  switch (source) {
+    case "students":
+      return `${record.admission_number} - ${record.first_name} ${record.last_name || ""}`.trim();
+    case "teachers":
+      return `${record.employee_id} - ${record.first_name} ${record.last_name || ""}`.trim();
+    case "parents":
+      return `${record.first_name} ${record.last_name || ""} - ${record.phone}`.trim();
+    case "classes":
+      return record.name;
+    case "sections":
+      return `${record.school_class_name || record.school_class} - ${record.name}`;
+    case "academic-years":
+      return record.name;
+    case "subjects":
+      return `${record.name} (${record.code})`;
+    case "fee-structures":
+      return `${record.school_class_name || record.school_class} - ${record.fee_type} - ${record.amount}`;
+    case "exams":
+      return `${record.name} - ${record.subject_name || record.subject}`;
+    default:
+      return record.name || record.title || record.id;
   }
+}
 
-  function deleteStudent(id) {
-    setStudents(students.filter(student => student.id !== id));
+function LoginScreen({ onLogin }) {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(event) {
+    event.preventDefault();
+    setError("");
+    setLoading(true);
+
+    try {
+      await login(username.trim(), password);
+      onLogin();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
   }
-
-  const filteredStudents = students.filter(student =>
-    student.name.toLowerCase().includes(search.toLowerCase())
-  );
 
   return (
-    <div className="app">
+    <div className="login-page">
+      <form className="login-card" onSubmit={submit}>
+        <div className="login-logo"><School size={32} /></div>
+        <h1>VMHS ERP</h1>
+        <p>School Management System</p>
 
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-icon">
-            <GraduationCap size={25} />
-          </div>
-          <div>
-            <strong>VMHS ERP</strong>
-            <small>School Management</small>
-          </div>
-        </div>
+        {error && <div className="error-message"><AlertCircle size={17} />{error}</div>}
 
-        <p className="nav-label">MAIN MENU</p>
+        <label>Username</label>
+        <input
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          placeholder="Enter your username"
+          autoComplete="username"
+          required
+        />
 
-        {menu.map(item => {
-          const Icon = item.icon;
+        <label>Password</label>
+        <input
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder="Enter your password"
+          autoComplete="current-password"
+          required
+        />
 
-          return (
-            <button
-              key={item.name}
-              className={`nav-item ${
-                activePage === item.name ? "active" : ""
-              }`}
-              onClick={() => setActivePage(item.name)}
-            >
-              <Icon size={19} />
-              {item.name}
-            </button>
-          );
-        })}
-
-        <div className="sidebar-bottom">
-          VMHS ERP System<br />
-          School Administration
-        </div>
-      </aside>
-
-      <main className="main">
-
-        <header className="topbar">
-          <div>
-            <strong>{activePage}</strong><br />
-            <small>
-  Welcome to VMHS ERP | Backend: {backendStatus}
-</small>
-          </div>
-
-          <button
-            className="refresh"
-            onClick={() => window.location.reload()}
-          >
-            <RefreshCw size={16} /> Refresh
-          </button>
-        </header>
-
-        <section className="content">
-
-          {activePage === "Dashboard" && (
-            <>
-              <h1>Dashboard Overview</h1>
-              <p className="subtitle">
-                Welcome back! Here is your school summary.
-              </p>
-
-              <div className="stats">
-                <div className="stat-card">
-                  <div>
-                    <span>Total Students</span>
-                    <h2>{students.length}</h2>
-                  </div>
-                  <Users className="stat-icon" size={45} />
-                </div>
-
-                <div className="stat-card">
-                  <div>
-                    <span>Present Today</span>
-                    <h2>0</h2>
-                  </div>
-                  <ClipboardCheck className="stat-icon" size={45} />
-                </div>
-
-                <div className="stat-card">
-                  <div>
-                    <span>Fees Collected</span>
-                    <h2>₹0</h2>
-                  </div>
-                  <Wallet className="stat-icon" size={45} />
-                </div>
-
-                <div className="stat-card">
-                  <div>
-                    <span>Total Classes</span>
-                    <h2>10</h2>
-                  </div>
-                  <GraduationCap className="stat-icon" size={45} />
-                </div>
-              </div>
-
-              <div className="panel">
-                <h2>Recent Students</h2>
-
-                <div className="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Student Name</th>
-                        <th>Class</th>
-                        <th>Phone</th>
-                      </tr>
-                    </thead>
-
-                    <tbody>
-                      {students.slice(0, 5).map(student => (
-                        <tr key={student.id}>
-                          <td>{student.name}</td>
-                          <td>{student.className}</td>
-                          <td>{student.phone}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </>
-          )}
-
-          {activePage === "Students" && (
-            <>
-              <h1>Student Management</h1>
-              <p className="subtitle">
-                Add, view and manage student records.
-              </p>
-
-              <div className="panel">
-                <div className="panel-heading">
-                  <h2>All Students ({students.length})</h2>
-
-                  <button onClick={() => setShowForm(!showForm)}>
-                    <Plus size={16} /> Add Student
-                  </button>
-                </div>
-
-                {showForm && (
-                  <form className="form-grid" onSubmit={addStudent}>
-                    <label className="field">
-                      Student Name
-                      <input
-                        required
-                        value={newStudent.name}
-                        onChange={e => setNewStudent({
-                          ...newStudent,
-                          name: e.target.value
-                        })}
-                        placeholder="Enter student name"
-                      />
-                    </label>
-
-                    <label className="field">
-                      Class
-                      <input
-                        required
-                        value={newStudent.className}
-                        onChange={e => setNewStudent({
-                          ...newStudent,
-                          className: e.target.value
-                        })}
-                        placeholder="Example: 10th"
-                      />
-                    </label>
-
-                    <label className="field full">
-                      Phone Number
-                      <input
-                        value={newStudent.phone}
-                        onChange={e => setNewStudent({
-                          ...newStudent,
-                          phone: e.target.value
-                        })}
-                        placeholder="Enter phone number"
-                      />
-                    </label>
-
-                    <div className="full">
-                      <button className="primary" type="submit">
-                        <Plus size={17} /> Save Student
-                      </button>
-                    </div>
-                  </form>
-                )}
-
-                <div className="search">
-                  <Search size={17} />
-                  <input
-                    placeholder="Search students..."
-                    value={search}
-                    onChange={e => setSearch(e.target.value)}
-                  />
-                </div>
-
-                <div className="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>ID</th>
-                        <th>Name</th>
-                        <th>Class</th>
-                        <th>Phone</th>
-                        <th>Action</th>
-                      </tr>
-                    </thead>
-
-                    <tbody>
-                      {filteredStudents.map(student => (
-                        <tr key={student.id}>
-                          <td>{student.id}</td>
-                          <td>{student.name}</td>
-                          <td>{student.className}</td>
-                          <td>{student.phone}</td>
-                          <td>
-                            <button
-                              className="delete"
-                              onClick={() => deleteStudent(student.id)}
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </>
-          )}
-
-          {activePage === "Attendance" && (
-            <>
-              <h1>Attendance Management</h1>
-              <p className="subtitle">
-                Attendance overview for students.
-              </p>
-              <div className="panel">
-                <h2>Today's Attendance</h2>
-                <p>Total Students: {students.length}</p>
-                <p>Attendance records have not been entered yet.</p>
-              </div>
-            </>
-          )}
-
-          {activePage === "Fees" && (
-            <>
-              <h1>Fee Management</h1>
-              <p className="subtitle">
-                Manage student fee information.
-              </p>
-              <div className="panel">
-                <h2>Fee Summary</h2>
-                <div className="fee-summary">
-                  <p>Total Students: {students.length}</p>
-                  <p>Fees Collected: ₹0</p>
-                  <p>Pending Fees: ₹0</p>
-                </div>
-              </div>
-            </>
-          )}
-
-        </section>
-      </main>
+        <button className="primary-button login-button" disabled={loading}>
+          {loading ? <LoaderCircle className="spin" size={18} /> : "Login"}
+        </button>
+      </form>
     </div>
   );
 }
 
-export default App;
+function StatCard({ title, value, icon: Icon, note }) {
+  return (
+    <div className="stat-card">
+      <div className="stat-card-top">
+        <span>{title}</span>
+        <div className="stat-icon"><Icon size={21} /></div>
+      </div>
+      <strong>{value}</strong>
+      <small>{note}</small>
+    </div>
+  );
+}
+
+function Dashboard({ onNavigate }) {
+  const [data, setData] = useState({
+    students: [], teachers: [], classes: [], attendance: [],
+    payments: [], notices: [], exams: [],
+  });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const endpoints = [
+        "students/", "teachers/", "classes/", "attendance/",
+        "payments/", "notices/", "exams/",
+      ];
+
+      const responses = await Promise.all(endpoints.map((url) => api.get(url)));
+      const keys = ["students", "teachers", "classes", "attendance", "payments", "notices", "exams"];
+      const result = {};
+
+      keys.forEach((key, index) => {
+        result[key] = getRows(responses[index].data);
+      });
+
+      setData(result);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(loadDashboard, 0);
+    return () => clearTimeout(timer);
+  }, [loadDashboard]);
+
+  const today = new Date().toLocaleDateString("en-CA");
+  const presentToday = data.attendance.filter(
+    (item) => item.date === today && item.status === "Present"
+  ).length;
+  const collection = data.payments.reduce(
+    (total, item) => total + Number(item.amount_paid || 0), 0
+  );
+
+  return (
+    <div className="page-content">
+      <div className="page-heading">
+        <div>
+          <h1>Dashboard</h1>
+          <p>Welcome to VMHS School Management System.</p>
+        </div>
+        <button className="secondary-button" onClick={loadDashboard}>
+          <RefreshCw size={16} /> Refresh
+        </button>
+      </div>
+
+      {error && <div className="error-message"><AlertCircle size={17} />{error}</div>}
+
+      {loading ? (
+        <div className="loading-state"><LoaderCircle className="spin" /> Loading dashboard...</div>
+      ) : (
+        <>
+          <div className="stats-grid">
+            <StatCard title="Total Students" value={data.students.length} icon={GraduationCap} note="Registered students" />
+            <StatCard title="Total Teachers" value={data.teachers.length} icon={Users} note="Registered teachers" />
+            <StatCard title="Total Classes" value={data.classes.length} icon={School} note="Classes configured" />
+            <StatCard title="Present Today" value={presentToday} icon={CalendarCheck} note={`Attendance records for ${today}`} />
+            <StatCard title="Fee Collection" value={`₹${collection.toLocaleString("en-IN")}`} icon={Wallet} note="Total recorded payments" />
+            <StatCard title="Examinations" value={data.exams.length} icon={ClipboardList} note="Exams created" />
+          </div>
+
+          <div className="dashboard-grid">
+            <section className="content-card">
+              <div className="card-heading">
+                <h2>Recent Students</h2>
+                <button className="text-button" onClick={() => onNavigate("students")}>View all</button>
+              </div>
+              {data.students.length === 0 ? (
+                <p className="empty-state">No students found. Add your first student.</p>
+              ) : (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr><th>Admission No.</th><th>Name</th><th>Class</th><th>Status</th></tr>
+                    </thead>
+                    <tbody>
+                      {data.students.slice(-5).reverse().map((student) => (
+                        <tr key={student.id}>
+                          <td>{student.admission_number}</td>
+                          <td>{student.first_name} {student.last_name}</td>
+                          <td>{student.school_class_name || student.school_class}</td>
+                          <td><span className={`status-pill ${student.is_active ? "active" : "inactive"}`}>{student.is_active ? "Active" : "Inactive"}</span></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            <section className="content-card">
+              <div className="card-heading"><h2>Quick Summary</h2><TrendingUp size={20} /></div>
+              <div className="summary-row"><span>Attendance records</span><strong>{data.attendance.length}</strong></div>
+              <div className="summary-row"><span>Payment transactions</span><strong>{data.payments.length}</strong></div>
+              <div className="summary-row"><span>Active notices</span><strong>{data.notices.filter((n) => n.is_active).length}</strong></div>
+              <div className="summary-row"><span>Examinations</span><strong>{data.exams.length}</strong></div>
+              <button className="primary-button full-button" onClick={() => onNavigate("students")}>
+                <Plus size={17} /> Manage Students
+              </button>
+            </section>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function RecordForm({ module, record, lookup, onSave, onClose, saving }) {
+  const [form, setForm] = useState(() => {
+    const initial = {};
+    module.fields.forEach((field) => {
+      const value = record?.[field.name];
+      if (field.type === "boolean") {
+        initial[field.name] = value ?? (field.name === "is_active");
+      } else if (field.type === "multi-relation") {
+        initial[field.name] = Array.isArray(value) ? value.map(String) : [];
+      } else {
+        initial[field.name] = value === null || value === undefined ? "" : String(value);
+      }
+    });
+    return initial;
+  });
+
+  const [formError, setFormError] = useState("");
+
+  function update(name, value) {
+    setForm((current) => ({ ...current, [name]: value }));
+  }
+
+  function submit(event) {
+    event.preventDefault();
+    setFormError("");
+
+    const payload = {};
+
+    for (const field of module.fields) {
+      let value = form[field.name];
+
+      if (field.type === "boolean") {
+        payload[field.name] = Boolean(value);
+      } else if (field.type === "multi-relation") {
+        payload[field.name] = (value || []).map(Number);
+      } else if (field.type === "relation") {
+        payload[field.name] = value === "" ? null : Number(value);
+      } else if (field.type === "number") {
+        payload[field.name] = value === "" ? null : Number(value);
+      } else {
+  payload[field.name] =
+    field.type === "date" && value === ""
+      ? null
+      : value;
+}
+
+      if (
+  field.required &&
+  (value === "" || value === null || value === undefined)
+) {
+        setFormError(`${field.label} is required.`);
+        return;
+      }
+    }
+
+    if (module.key === "results") {
+      const exam = lookup.exams.find((item) => String(item.id) === String(form.exam));
+      if (exam && Number(form.marks_obtained) > Number(exam.max_marks)) {
+        setFormError(`Marks cannot exceed ${exam.max_marks}.`);
+        return;
+      }
+    }
+
+    onSave(payload);
+  }
+
+  function renderField(field) {
+    const value = form[field.name];
+
+    if (field.type === "boolean") {
+      return (
+        <label className="checkbox-field" key={field.name}>
+          <input
+            type="checkbox"
+            checked={Boolean(value)}
+            onChange={(e) => update(field.name, e.target.checked)}
+          />
+          <span>{field.label}</span>
+        </label>
+      );
+    }
+
+    if (field.type === "select") {
+      return (
+        <div className="form-field" key={field.name}>
+          <label>{field.label}{field.required ? " *" : ""}</label>
+          <select
+            value={value}
+            required={field.required}
+            onChange={(e) => update(field.name, e.target.value)}
+          >
+            <option value="">Select {field.label}</option>
+            {field.options.map((option) => <option key={option} value={option}>{option}</option>)}
+          </select>
+        </div>
+      );
+    }
+
+    if (field.type === "relation") {
+      const options = lookup[field.source] || [];
+      return (
+        <div className="form-field" key={field.name}>
+          <label>{field.label}{field.required ? " *" : ""}</label>
+          <select
+            value={value}
+            required={field.required}
+            onChange={(e) => update(field.name, e.target.value)}
+          >
+            <option value="">{field.nullable ? "None" : `Select ${field.label}`}</option>
+            {options.map((item) => (
+              <option key={item.id} value={item.id}>{getRecordLabel(item, field.source)}</option>
+            ))}
+          </select>
+          {options.length === 0 && <small className="field-help">Add records in the relevant module first.</small>}
+        </div>
+      );
+    }
+
+    if (field.type === "multi-relation") {
+      const options = lookup[field.source] || [];
+      return (
+        <div className="form-field" key={field.name}>
+          <label>{field.label}</label>
+          <select
+            multiple
+            value={value}
+            onChange={(e) => update(field.name, Array.from(e.target.selectedOptions, (o) => o.value))}
+          >
+            {options.map((item) => (
+              <option key={item.id} value={item.id}>{getRecordLabel(item, field.source)}</option>
+            ))}
+          </select>
+          <small className="field-help">Hold Ctrl (Windows) to select multiple teachers.</small>
+        </div>
+      );
+    }
+
+    if (field.type === "textarea") {
+      return (
+        <div className="form-field full-span" key={field.name}>
+          <label>{field.label}{field.required ? " *" : ""}</label>
+          <textarea
+            value={value}
+            required={field.required}
+            rows={3}
+            onChange={(e) => update(field.name, e.target.value)}
+          />
+        </div>
+      );
+    }
+
+    return (
+      <div className="form-field" key={field.name}>
+        <label>{field.label}{field.required ? " *" : ""}</label>
+        <input
+          type={field.type || "text"}
+          value={value}
+          required={field.required}
+          step={field.type === "number" ? "0.01" : undefined}
+          min={field.type === "number" ? "0" : undefined}
+          onChange={(e) => update(field.name, e.target.value)}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => {
+      if (e.target === e.currentTarget) onClose();
+    }}>
+      <form className="record-modal" onSubmit={submit}>
+        <div className="modal-heading">
+          <div>
+            <h2>{record ? `Edit ${module.title.slice(0, -1)}` : `Add ${module.title.slice(0, -1)}`}</h2>
+            <p>Enter the record details below.</p>
+          </div>
+          <button type="button" className="icon-button" onClick={onClose}><X size={20} /></button>
+        </div>
+
+        {formError && <div className="error-message"><AlertCircle size={17} />{formError}</div>}
+
+        <div className="form-grid">
+          {module.fields.map(renderField)}
+        </div>
+
+        <div className="modal-actions">
+          <button type="button" className="secondary-button" onClick={onClose}>Cancel</button>
+          <button className="primary-button" disabled={saving}>
+            {saving ? <LoaderCircle className="spin" size={17} /> : <CheckCircle size={17} />}
+            {saving ? "Saving..." : "Save Record"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function ModulePage({ module, lookup, onDataChanged }) {
+  const [records, setRecords] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [search, setSearch] = useState("");
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
+
+  const loadRecords = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const response = await api.get(module.endpoint);
+      setRecords(getRows(response.data));
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [module.endpoint]);
+
+  useEffect(() => {
+    const timer = setTimeout(loadRecords, 0);
+    return () => clearTimeout(timer);
+  }, [loadRecords]);
+
+  const filteredRecords = useMemo(() => {
+    const term = search.toLowerCase().trim();
+    if (!term) return records;
+
+    return records.filter((record) =>
+      Object.values(record).some((value) =>
+        displayValue(value).toLowerCase().includes(term)
+      )
+    );
+  }, [records, search]);
+
+  function openAdd() {
+    setEditing(null);
+    setModalOpen(true);
+    setError("");
+  }
+
+  function openEdit(record) {
+    setEditing(record);
+    setModalOpen(true);
+    setError("");
+  }
+
+  async function saveRecord(payload) {
+    setSaving(true);
+    setError("");
+    setNotice("");
+
+    try {
+      if (editing) {
+        await api.put(`${module.endpoint}${editing.id}/`, payload);
+        setNotice("Record updated successfully.");
+      } else {
+        await api.post(module.endpoint, payload);
+        setNotice("Record added successfully.");
+      }
+
+      setModalOpen(false);
+      setEditing(null);
+      await loadRecords();
+      onDataChanged();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function deleteRecord(record) {
+    const label = record.admission_number || record.name ||
+      record.title || record.employee_id || `record #${record.id}`;
+
+    if (!window.confirm(`Are you sure you want to delete ${label}?`)) return;
+
+    setError("");
+    setNotice("");
+
+    try {
+      await api.delete(`${module.endpoint}${record.id}/`);
+      setNotice("Record deleted successfully.");
+      await loadRecords();
+      onDataChanged();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  }
+
+  return (
+    <div className="page-content">
+      <div className="page-heading">
+        <div>
+          <h1>{module.title}</h1>
+          <p>Manage {module.title.toLowerCase()} records.</p>
+        </div>
+        <button className="primary-button" onClick={openAdd}>
+          <Plus size={17} /> Add {module.title.slice(0, -1)}
+        </button>
+      </div>
+
+      <div className="content-card">
+        <div className="table-toolbar">
+          <div className="search-box">
+            <Search size={17} />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={`Search ${module.title.toLowerCase()}...`}
+            />
+          </div>
+          <div className="toolbar-right">
+            <span className="record-count">{filteredRecords.length} records</span>
+            <button className="secondary-button" onClick={loadRecords}>
+              <RefreshCw size={16} /> Refresh
+            </button>
+          </div>
+        </div>
+
+        {error && <div className="error-message"><AlertCircle size={17} />{error}</div>}
+        {notice && <div className="success-message"><CheckCircle size={17} />{notice}</div>}
+
+        {loading ? (
+          <div className="loading-state"><LoaderCircle className="spin" /> Loading records...</div>
+        ) : filteredRecords.length === 0 ? (
+          <div className="empty-state">
+            <FileText size={30} />
+            <strong>No records found</strong>
+            <span>{search ? "Try another search term." : `Add your first ${module.title.toLowerCase().slice(0, -1)} record.`}</span>
+          </div>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  {module.columns.map((column) => (
+                    <th key={column}>{column.replaceAll("_", " ")}</th>
+                  ))}
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredRecords.map((record) => (
+                  <tr key={record.id}>
+                    {module.columns.map((column) => (
+                      <td key={column}>
+                        {column === "is_active" || column === "is_current" ? (
+                          <span className={`status-pill ${record[column] ? "active" : "inactive"}`}>
+                            {record[column] ? "Yes" : "No"}
+                          </span>
+                        ) : displayValue(record[column])}
+                      </td>
+                    ))}
+                    <td>
+                      <div className="row-actions">
+                        <button className="icon-button edit-button" title="Edit" onClick={() => openEdit(record)}>
+                          <Pencil size={16} />
+                        </button>
+                        <button className="icon-button delete-button" title="Delete" onClick={() => deleteRecord(record)}>
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {modalOpen && (
+        <RecordForm
+          module={module}
+          record={editing}
+          lookup={lookup}
+          saving={saving}
+          onSave={saveRecord}
+          onClose={() => {
+            if (!saving) {
+              setModalOpen(false);
+              setEditing(null);
+            }
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  const [authenticated, setAuthenticated] = useState(
+    Boolean(localStorage.getItem("vmhs_token"))
+  );
+  const [activePage, setActivePage] = useState("dashboard");
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [lookup, setLookup] = useState({});
+  const [lookupError, setLookupError] = useState("");
+
+  const loadLookup = useCallback(async () => {
+    const sources = [
+      "students", "teachers", "parents", "classes", "sections",
+      "academic-years", "subjects", "fee-structures", "exams",
+    ];
+
+    try {
+      const responses = await Promise.all(
+        sources.map((source) => api.get(`${source}/`))
+      );
+
+      const result = {};
+      sources.forEach((source, index) => {
+        result[source] = getRows(responses[index].data);
+      });
+
+      setLookup(result);
+      setLookupError("");
+    } catch (err) {
+      setLookupError(getErrorMessage(err));
+    }
+  }, []);
+
+  useEffect(() => {
+  function handleSessionExpired() {
+    setAuthenticated(false);
+    setActivePage("dashboard");
+    setLookup({});
+  }
+
+  window.addEventListener("vmhs-session-expired", handleSessionExpired);
+
+  return () => {
+    window.removeEventListener(
+      "vmhs-session-expired",
+      handleSessionExpired
+    );
+  };
+}, []);
+
+  useEffect(() => {
+    if (!authenticated) return;
+    const timer = setTimeout(loadLookup, 0);
+    return () => clearTimeout(timer);
+  }, [authenticated, loadLookup]);
+
+  function handleLogout() {
+  logoutUser();
+  setAuthenticated(false);
+  setActivePage("dashboard");
+  setLookup({});
+}
+
+  if (!authenticated) {
+  return <LoginScreen onLogin={() => setAuthenticated(true)} />;
+}
+
+const activeModule = modules.find((item) => item.key === activePage);
+return (
+  <div className="app">
+      {sidebarOpen && (
+        <button
+          className="sidebar-overlay"
+          aria-label="Close menu"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      <aside className={`sidebar ${sidebarOpen ? "sidebar-open" : ""}`}>
+        <div className="brand">
+          <div className="brand-icon"><School size={25} /></div>
+          <div><strong>VMHS</strong><span>School ERP</span></div>
+          <button className="mobile-close icon-button" onClick={() => setSidebarOpen(false)}><X size={19} /></button>
+        </div>
+
+        <div className="nav-label">MAIN MENU</div>
+        <nav className="sidebar-nav">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.key}
+                className={`nav-item ${activePage === item.key ? "nav-active" : ""}`}
+                onClick={() => {
+                  setActivePage(item.key);
+                  setSidebarOpen(false);
+                }}
+              >
+                <Icon size={19} />
+                <span>{item.title}</span>
+                {activePage === item.key && <ChevronDown className="nav-indicator" size={15} />}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="sidebar-bottom">
+          <button className="nav-item" onClick={() => setActivePage("settings")}>
+            <Settings size={19} /><span>Settings</span>
+          </button>
+          <button className="nav-item logout-item" onClick={handleLogout}>
+            <LogOut size={19} /><span>Logout</span>
+          </button>
+        </div>
+      </aside>
+
+      <main className="main-area">
+        <header className="topbar">
+          <div className="topbar-left">
+            <button className="icon-button menu-toggle" onClick={() => setSidebarOpen(true)}><Menu size={22} /></button>
+            <div className="breadcrumb">VMHS <span>/</span> {activePage === "dashboard" ? "Dashboard" : activePage === "settings" ? "Settings" : activeModule?.title}</div>
+          </div>
+          <div className="topbar-right">
+            <span className="admin-label"><UserRound size={17} /> Administrator</span>
+            <button className="icon-button" title="Logout" onClick={handleLogout}><LogOut size={19} /></button>
+          </div>
+        </header>
+
+        {lookupError && (
+          <div className="global-error"><AlertCircle size={16} /> Some dropdown data could not load: {lookupError}</div>
+        )}
+
+        {activePage === "dashboard" ? (
+          <Dashboard onNavigate={setActivePage} />
+        ) : activeModule ? (
+          <ModulePage
+            key={activeModule.key}
+            module={activeModule}
+            lookup={lookup}
+            onDataChanged={loadLookup}
+          />
+        ) : (
+          <div className="page-content">
+            <div className="page-heading">
+              <div><h1>Settings</h1><p>VMHS School ERP application settings.</p></div>
+            </div>
+            <div className="content-card settings-card">
+              <Settings size={28} />
+              <h2>Application Settings</h2>
+              <p>System configuration and user settings can be added here in a future phase.</p>
+              <button className="secondary-button" onClick={handleLogout}><LogOut size={16} /> Logout</button>
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
