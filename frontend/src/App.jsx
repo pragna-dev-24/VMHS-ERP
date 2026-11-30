@@ -9,7 +9,8 @@ import {
 import api, {
   login,
   logout as logoutUser,
-  getErrorMessage
+  getErrorMessage,
+  getCurrentUser,
 } from "./api";
 
 const modules = [
@@ -177,6 +178,74 @@ const navItems = [
     key: item.key, title: item.title, icon: item.icon,
   })),
 ];
+const ROLE_ACCESS = {
+  Admin: [
+    "dashboard",
+    "students",
+    "teachers",
+    "parents",
+    "classes",
+    "sections",
+    "academic-years",
+    "subjects",
+    "attendance",
+    "fee-structures",
+    "payments",
+    "exams",
+    "results",
+    "notices",
+  ],
+
+  Principal: [
+    "dashboard",
+    "students",
+    "teachers",
+    "parents",
+    "classes",
+    "sections",
+    "academic-years",
+    "subjects",
+    "attendance",
+    "fee-structures",
+    "payments",
+    "exams",
+    "results",
+    "notices",
+  ],
+
+  Teacher: [
+    "dashboard",
+    "students",
+    "classes",
+    "sections",
+    "subjects",
+    "attendance",
+    "exams",
+    "results",
+    "notices",
+  ],
+
+  Accountant: [
+    "dashboard",
+    "students",
+    "parents",
+    "classes",
+    "sections",
+    "academic-years",
+    "fee-structures",
+    "payments",
+  ],
+
+  Receptionist: [
+    "dashboard",
+    "students",
+    "teachers",
+    "parents",
+    "classes",
+    "sections",
+    "academic-years",
+  ],
+};
 
 function getRows(data) {
   if (Array.isArray(data)) return data;
@@ -811,6 +880,8 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [lookup, setLookup] = useState({});
   const [lookupError, setLookupError] = useState("");
+  const [currentUser, setCurrentUser] = useState(null);
+const [userError, setUserError] = useState("");
 
   const loadLookup = useCallback(async () => {
     const sources = [

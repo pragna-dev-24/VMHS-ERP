@@ -99,5 +99,8 @@ export function getErrorMessage(error) {
 
   return error.message || "Something went wrong. Please try again.";
 }
-
+export async function getCurrentUser() {
+  const response = await api.get("me/");
+  return response.data;
+}
 export default api;

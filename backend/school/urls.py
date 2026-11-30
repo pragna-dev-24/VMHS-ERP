@@ -5,6 +5,7 @@ from rest_framework.authtoken.views import obtain_auth_token
 
 from .views import (
     dashboard_stats,
+    current_user,
     AcademicYearViewSet,
     TeacherViewSet,
     SchoolClassViewSet,
@@ -39,5 +40,6 @@ router.register("notices", NoticeViewSet)
 urlpatterns = [
     path("login/", obtain_auth_token, name="api-login"),
     path("dashboard/", dashboard_stats, name="dashboard-stats"),
+    path("me/", current_user, name="current-user"),
     path("", include(router.urls)),
 ]

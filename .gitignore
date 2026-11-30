@@ -15,10 +15,24 @@ env/
 media/
 staticfiles/
 
-# Environment variables and secrets
-.env
-.env.*
-!.env.example
+
+# Python cache files
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Python virtual environments
+venv/
+.venv/
+env/
+
+# Django database and generated files
+*.sqlite3
+*.log
+media/
+staticfiles/
+
+
 
 # Node dependencies and build files
 node_modules/
@@ -29,3 +43,13 @@ dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+*.pyc
+
+# Django
+db.sqlite3
+
+# Environment variables
+.env
+.env.*
+!.env.example

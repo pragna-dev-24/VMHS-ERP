@@ -3,9 +3,10 @@ from rest_framework import viewsets
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
-
+from rest_framework.permissions import DjangoModelPermissions
 from django.db.models import Sum, Count, Q
 from django.utils import timezone
+from .permissions import RoleBasedModelPermissions
 
 from .models import (
     AcademicYear,
@@ -41,7 +42,7 @@ from .serializers import (
 
 
 class BaseViewSet(viewsets.ModelViewSet):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [RoleBasedModelPermissions]
 
 
 class AcademicYearViewSet(BaseViewSet):
@@ -160,4 +161,22 @@ def dashboard_stats(request):
         "recent_students": StudentSerializer(
             recent_students, many=True
         ).data,
+    })
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def current_user(request):
+    user = request.user
+
+    groups = list(user.groups.values_list("name", flat=True))
+
+    if user.is_superuser and "Admin" not in groups:
+        groups.append("Admin")
+
+    return Response({
+        "id": user.id,
+        "username": user.username,
+        "is_superuser": user.is_superuser,
+        "role": groups[0] if groups else "No Role",
+        "roles": groups,
     })
