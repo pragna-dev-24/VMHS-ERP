@@ -889,3 +889,33 @@ tbody tr:hover {
   color: white;
   border-color: #202b42;
 }
+
+
+.login-type-selector {
+  display: flex;
+  gap: 10px;
+  margin: 25px 0;
+}
+
+.login-type-button {
+  flex: 1;
+  padding: 12px 8px;
+  border: 1px solid #d8deea;
+  border-radius: 8px;
+  background: white;
+  color: #344563;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.login-type-button.active {
+  background: #3565dc;
+  color: white;
+  border-color: #3565dc;
+}
+
+.login-type-button:hover {
+  border-color: #3565dc;
+}

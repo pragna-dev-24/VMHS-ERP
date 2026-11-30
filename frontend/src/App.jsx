@@ -310,7 +310,9 @@ function getRecordLabel(record, source) {
   }
 }
 
+
 function LoginScreen({ onLogin }) {
+  const [loginType, setLoginType] = useState("staff");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -331,25 +333,68 @@ function LoginScreen({ onLogin }) {
     }
   }
 
+  function changeLoginType(type) {
+    setLoginType(type);
+    setUsername("");
+    setPassword("");
+    setError("");
+  }
+
   return (
     <div className="login-page">
       <form className="login-card" onSubmit={submit}>
-        <div className="login-logo"><School size={32} /></div>
+        <div className="login-logo">
+          <School size={32} />
+        </div>
+
         <h1>VMHS ERP</h1>
         <p>School Management System</p>
 
-        {error && <div className="error-message"><AlertCircle size={17} />{error}</div>}
+        <div className="login-type-selector">
+          <button
+            type="button"
+            className={loginType === "staff" ? "login-type-button active" : "login-type-button"}
+            onClick={() => changeLoginType("staff")}
+          >
+            Staff / Admin
+          </button>
 
-        <label>Username</label>
+          <button
+            type="button"
+            className={loginType === "student" ? "login-type-button active" : "login-type-button"}
+            onClick={() => changeLoginType("student")}
+          >
+            Student / Parent
+          </button>
+        </div>
+
+        {error && (
+          <div className="error-message">
+            <AlertCircle size={17} />
+            {error}
+          </div>
+        )}
+
+        <label>
+          {loginType === "staff"
+            ? "Username"
+            : "Student Admission Number"}
+        </label>
+
         <input
           value={username}
           onChange={(e) => setUsername(e.target.value)}
-          placeholder="Enter your username"
+          placeholder={
+            loginType === "staff"
+              ? "Enter your username"
+              : "Enter your admission number"
+          }
           autoComplete="username"
           required
         />
 
         <label>Password</label>
+
         <input
           type="password"
           value={password}
@@ -359,8 +404,15 @@ function LoginScreen({ onLogin }) {
           required
         />
 
-        <button className="primary-button login-button" disabled={loading}>
-          {loading ? <LoaderCircle className="spin" size={18} /> : "Login"}
+        <button
+          className="primary-button login-button"
+          disabled={loading}
+        >
+          {loading ? (
+            <LoaderCircle className="spin" size={18} />
+          ) : (
+            "Login"
+          )}
         </button>
       </form>
     </div>
