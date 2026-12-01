@@ -123,9 +123,30 @@ class NoticeViewSet(BaseViewSet):
     serializer_class = NoticeSerializer
 
 
+
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def dashboard_stats(request):
+
+    # Only authorized staff and administrators can access
+    # school-wide dashboard information.
+    allowed_roles = {
+        "Admin",
+        "Principal",
+        "Teacher",
+        "Accountant",
+        "Receptionist",
+    }
+
+    user_roles = set(
+        request.user.groups.values_list("name", flat=True)
+    )
+
+    if not request.user.is_superuser and not user_roles.intersection(allowed_roles):
+        return Response(
+            {"detail": "You do not have permission to access this dashboard."},
+            status=403
+        )
 
     today = timezone.localdate()
 
@@ -147,26 +168,30 @@ def dashboard_stats(request):
         total=Sum("amount_paid")
     )["total"] or 0
 
-    recent_students = Student.objects.select_related(
-        "school_class", "section"
-    ).order_by("-admission_date")[:5]
+    recent_students = list(
+        Student.objects.select_related(
+            "school_class", "section"
+        ).order_by("-admission_date").values(
+            "id",
+            "admission_number",
+            "first_name",
+            "last_name",
+            "school_class__name",
+            "section__name",
+            "admission_date",
+        )[:5]
+    )
 
     return Response({
         "total_students": total_students,
         "total_teachers": total_teachers,
         "total_parents": total_parents,
         "total_classes": total_classes,
-        "attendance": {
-            "present": attendance_summary["present"],
-            "absent": attendance_summary["absent"],
-            "late": attendance_summary["late"],
-            "leave": attendance_summary["leave"],
-        },
+        "attendance": attendance_summary,
         "total_fee_collected": total_collections,
-        "recent_students": StudentSerializer(
-            recent_students, many=True
-        ).data,
+        "recent_students": recent_students,
     })
+
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
@@ -217,11 +242,10 @@ def student_portal_profile(request):
 
     return Response(StudentPortalProfileSerializer(student).data)
 
-
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def student_portal_attendance(request):
-    student = get_logged_in_student(request)
+    student = get_logged_in_student(request.user)
 
     if student is None:
         return Response(
@@ -239,7 +263,7 @@ def student_portal_attendance(request):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def student_portal_payments(request):
-    student = get_logged_in_student(request)
+    student = get_logged_in_student(request.user)
 
     if student is None:
         return Response(
@@ -257,7 +281,7 @@ def student_portal_payments(request):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def student_portal_results(request):
-    student = get_logged_in_student(request)
+    student = get_logged_in_student(request.user)
 
     if student is None:
         return Response(

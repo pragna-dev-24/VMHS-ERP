@@ -65,6 +65,7 @@ class SubjectSerializer(serializers.ModelSerializer):
 
 class StudentSerializer(serializers.ModelSerializer):
     parent_name = serializers.SerializerMethodField()
+
     academic_year_name = serializers.CharField(
         source="academic_year.name", read_only=True
     )
@@ -78,12 +79,12 @@ class StudentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Student
         fields = "__all__"
+        read_only_fields = ("user",)
 
     def get_parent_name(self, obj):
         if not obj.parent:
             return ""
         return f"{obj.parent.first_name} {obj.parent.last_name}".strip()
-
     def validate(self, attrs):
         school_class = attrs.get(
             "school_class",
@@ -203,6 +204,10 @@ class ExamSerializer(serializers.ModelSerializer):
 
 class ResultSerializer(serializers.ModelSerializer):
     student_name = serializers.SerializerMethodField()
+    subject_name = serializers.CharField(
+    source="exam.subject.name",
+    read_only=True
+)
     admission_number = serializers.CharField(
         source="student.admission_number", read_only=True
     )
@@ -244,32 +249,3 @@ class NoticeSerializer(serializers.ModelSerializer):
     class Meta:
         model = Notice
         fields = "__all__"
-class StudentPortalProfileSerializer(serializers.ModelSerializer):
-    academic_year_name = serializers.CharField(
-        source="academic_year.name",
-        read_only=True
-    )
-    school_class_name = serializers.CharField(
-        source="school_class.name",
-        read_only=True
-    )
-    section_name = serializers.CharField(
-        source="section.name",
-        read_only=True,
-        allow_null=True
-    )
-
-    class Meta:
-        model = Student
-        fields = [
-            "id",
-            "admission_number",
-            "first_name",
-            "last_name",
-            "date_of_birth",
-            "gender",
-            "academic_year_name",
-            "school_class_name",
-            "section_name",
-            "admission_date",
-        ]

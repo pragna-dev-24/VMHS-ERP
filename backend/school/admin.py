@@ -17,7 +17,8 @@ from .models import (
     Result,
     Notice,
 )
-
+from django.core.exceptions import ValidationError
+from django.contrib.auth.password_validation import validate_password
 
 @admin.register(AcademicYear)
 class AcademicYearAdmin(admin.ModelAdmin):
@@ -98,6 +99,11 @@ class StudentAdminForm(forms.ModelForm):
         password = cleaned_data.get("portal_password")
         user = cleaned_data.get("user")
         admission_number = cleaned_data.get("admission_number")
+        if password:
+            try:
+                validate_password(password, user=user)
+            except ValidationError as error:
+                self.add_error("portal_password", error)
 
         if not user and not password:
             self.add_error(

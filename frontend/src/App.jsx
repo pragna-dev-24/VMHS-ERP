@@ -573,6 +573,387 @@ setData(result);
   );
 }
 
+
+function StudentDashboard({ activePage }) {
+  const [profile, setProfile] = useState(null);
+  const [attendance, setAttendance] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [results, setResults] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const loadStudentData = useCallback(async () => {
+    const endpoints = [
+      { key: "profile", url: "student-portal/profile/" },
+      { key: "attendance", url: "student-portal/attendance/" },
+      { key: "payments", url: "student-portal/payments/" },
+      { key: "results", url: "student-portal/results/" },
+    ];
+
+    try {
+      const responses = await Promise.allSettled(
+        endpoints.map(({ url }) => api.get(url))
+      );
+
+      const failed = [];
+
+      responses.forEach((result, index) => {
+        const key = endpoints[index].key;
+
+        if (result.status === "rejected") {
+          failed.push(key);
+          return;
+        }
+
+        const responseData = result.value.data;
+
+        if (key === "profile") {
+          setProfile(responseData);
+        } else if (key === "attendance") {
+          setAttendance(getRows(responseData));
+        } else if (key === "payments") {
+          setPayments(getRows(responseData));
+        } else if (key === "results") {
+          setResults(getRows(responseData));
+        }
+      });
+
+      if (failed.length > 0) {
+        setError(
+          `Could not load: ${failed.join(", ")}. Please refresh or contact the school administrator.`
+        );
+      } else {
+        setError("");
+      }
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+  let cancelled = false;
+
+  async function initializeStudentData() {
+    await Promise.resolve();
+
+    if (!cancelled) {
+      await loadStudentData();
+    }
+  }
+
+  initializeStudentData();
+
+  return () => {
+    cancelled = true;
+  };
+}, [loadStudentData]);
+
+  const totalPresent = attendance.filter(
+    (item) => item.status === "Present"
+  ).length;
+
+  const totalAbsent = attendance.filter(
+    (item) => item.status === "Absent"
+  ).length;
+
+  const totalPaid = payments.reduce(
+    (total, item) => total + Number(item.amount_paid || 0),
+    0
+  );
+
+  function formatDate(value) {
+    if (!value) return "—";
+
+    return new Date(`${value}T00:00:00`).toLocaleDateString("en-IN");
+  }
+
+  const pageTitles = {
+    dashboard: "Student Dashboard",
+    "student-profile": "My Profile",
+    "student-attendance": "My Attendance",
+    "student-payments": "Fee Payments",
+    "student-results": "Examination Results",
+  };
+
+  if (loading) {
+    return (
+      <div className="page-content">
+        <div className="loading-state">
+          <LoaderCircle className="spin" />
+          Loading your student information...
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="page-content student-dashboard">
+      <div className="page-heading">
+        <div>
+          <h1>{pageTitles[activePage] || "Student Portal"}</h1>
+          <p>Welcome to your VMHS Student Portal.</p>
+        </div>
+
+        <button
+          className="secondary-button"
+          onClick={() => {
+            setLoading(true);
+            setError("");
+            loadStudentData();
+          }}
+        >
+          <RefreshCw size={16} /> Refresh
+        </button>
+      </div>
+
+      {error && (
+        <div className="error-message">
+          <AlertCircle size={17} />
+          {error}
+        </div>
+      )}
+
+      {profile ? (
+        <>
+          {/* STUDENT DASHBOARD STATISTICS */}
+          {activePage === "dashboard" && (
+            <div className="stats-grid student-stats-grid">
+              <StatCard
+                title="Total Attendance"
+                value={attendance.length}
+                icon={CalendarCheck}
+                note="Recorded attendance days"
+              />
+
+              <StatCard
+                title="Days Present"
+                value={totalPresent}
+                icon={GraduationCap}
+                note="Present attendance records"
+              />
+
+              <StatCard
+                title="Days Absent"
+                value={totalAbsent}
+                icon={AlertCircle}
+                note="Absent attendance records"
+              />
+
+              <StatCard
+                title="Total Fees Paid"
+                value={`₹${totalPaid.toLocaleString("en-IN")}`}
+                icon={Wallet}
+                note="Recorded payments"
+              />
+            </div>
+          )}
+
+          {/* STUDENT PROFILE */}
+          {(activePage === "dashboard" ||
+            activePage === "student-profile") && (
+            <section className="content-card student-profile-card">
+              <div className="student-profile-heading">
+                <div className="student-avatar">
+                  <GraduationCap size={28} />
+                </div>
+
+                <div>
+                  <h2>
+                    {profile.first_name} {profile.last_name || ""}
+                  </h2>
+                  <p>Admission No: {profile.admission_number}</p>
+                </div>
+              </div>
+
+              <div className="student-info-grid">
+                <div>
+                  <span>Class</span>
+                  <strong>{profile.school_class_name || "—"}</strong>
+                </div>
+
+                <div>
+                  <span>Section</span>
+                  <strong>{profile.section_name || "—"}</strong>
+                </div>
+
+                <div>
+                  <span>Academic Year</span>
+                  <strong>{profile.academic_year_name || "—"}</strong>
+                </div>
+
+                <div>
+                  <span>Parent / Guardian</span>
+                  <strong>{profile.parent_name || "—"}</strong>
+                </div>
+
+                <div>
+                  <span>Phone</span>
+                  <strong>{profile.phone || "—"}</strong>
+                </div>
+
+                <div>
+                  <span>Email</span>
+                  <strong>{profile.email || "—"}</strong>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* STUDENT ATTENDANCE */}
+          {(activePage === "dashboard" ||
+            activePage === "student-attendance") && (
+            <section className="content-card student-data-card">
+              <div className="card-heading">
+                <h2>My Attendance</h2>
+                <span>{attendance.length} records</span>
+              </div>
+
+              {attendance.length === 0 ? (
+                <div className="empty-state">
+                  No attendance records available.
+                </div>
+              ) : (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th>Status</th>
+                        <th>Remarks</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {attendance.map((item) => (
+                        <tr key={item.id}>
+                          <td>{formatDate(item.date)}</td>
+                          <td>
+                            <span
+                              className={`status-pill ${
+                                item.status === "Present"
+                                  ? "active"
+                                  : "inactive"
+                              }`}
+                            >
+                              {item.status}
+                            </span>
+                          </td>
+                          <td>{item.remarks || "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* STUDENT FEE PAYMENTS */}
+          {(activePage === "dashboard" ||
+            activePage === "student-payments") && (
+            <section className="content-card student-data-card">
+              <div className="card-heading">
+                <h2>My Fee Payments</h2>
+                <span>{payments.length} records</span>
+              </div>
+
+              {payments.length === 0 ? (
+                <div className="empty-state">
+                  No payment records available.
+                </div>
+              ) : (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Receipt Number</th>
+                        <th>Fee Type</th>
+                        <th>Amount Paid</th>
+                        <th>Payment Date</th>
+                        <th>Method</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {payments.map((item) => (
+                        <tr key={item.id}>
+                          <td>{item.receipt_number}</td>
+                          <td>{item.fee_type || "—"}</td>
+                          <td>
+                            ₹
+                            {Number(item.amount_paid || 0).toLocaleString(
+                              "en-IN"
+                            )}
+                          </td>
+                          <td>{formatDate(item.payment_date)}</td>
+                          <td>{item.payment_method || "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* STUDENT EXAMINATION RESULTS */}
+          {(activePage === "dashboard" ||
+            activePage === "student-results") && (
+            <section className="content-card student-data-card">
+              <div className="card-heading">
+                <h2>My Examination Results</h2>
+                <span>{results.length} records</span>
+              </div>
+
+              {results.length === 0 ? (
+                <div className="empty-state">
+                  No examination results available.
+                </div>
+              ) : (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Examination</th>
+                        <th>Subject</th>
+                        <th>Marks</th>
+                        <th>Maximum Marks</th>
+                        <th>Grade</th>
+                        <th>Remarks</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {results.map((item) => (
+                        <tr key={item.id}>
+                          <td>{item.exam_name}</td>
+                          <td>{item.subject_name || "—"}</td>
+                          <td>{item.marks_obtained}</td>
+                          <td>{item.max_marks}</td>
+                          <td>{item.grade || "—"}</td>
+                          <td>{item.remarks || "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+        </>
+      ) : (
+        <div className="error-message">
+          <AlertCircle size={17} />
+          Student profile could not be loaded. Please contact the school administrator.
+        </div>
+      )}
+    </div>
+  );
+}
+
+
 function RecordForm({ module, record, lookup, onSave, onClose, saving }) {
   const [form, setForm] = useState(() => {
     const initial = {};
@@ -1038,7 +1419,7 @@ export default function App() {
   const [activePage, setActivePage] = useState("dashboard");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [lookup, setLookup] = useState({});
-  const [lookupError, setLookupError] = useState("");
+  const [, setLookupError] = useState("");
   const [currentUser, setCurrentUser] = useState(null);
   const [, setUserError] = useState("");
 
@@ -1109,10 +1490,15 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!authenticated) return;
-    const timer = setTimeout(loadLookup, 0);
-    return () => clearTimeout(timer);
-  }, [authenticated, loadLookup]);
+  if (!authenticated || !currentUser) return;
+
+  // Students should not load staff lookup data
+  if (currentUser.is_student) return;
+
+  const timer = setTimeout(loadLookup, 0);
+
+  return () => clearTimeout(timer);
+}, [authenticated, currentUser, loadLookup]);
 
   function handleLogout() {
   logoutUser();
@@ -1127,9 +1513,8 @@ if (!authenticated) {
   return <LoginScreen onLogin={() => setAuthenticated(true)} />;
 }
 
-const activePageInfo = pageModules.find(
-  (item) => item.key === activePage
-);
+
+
 
 const activeModule = modules.find(
   (item) => item.key === activePage
@@ -1145,6 +1530,14 @@ const visibleNavItems = navItems.filter((item) =>
   allowedPages.includes(item.key)
 );
 
+const studentNavItems = [
+  { key: "dashboard", title: "Dashboard", icon: LayoutDashboard },
+  { key: "student-profile", title: "My Profile", icon: UserRound },
+  { key: "student-attendance", title: "My Attendance", icon: CalendarCheck },
+  { key: "student-payments", title: "Fee Payments", icon: Wallet },
+  { key: "student-results", title: "Examination Results", icon: ClipboardList },
+];
+
 return (
 
 
@@ -1157,106 +1550,154 @@ return (
         />
       )}
 
-      <aside className={`sidebar ${sidebarOpen ? "sidebar-open" : ""}`}>
-        <div className="brand">
-          <div className="brand-icon"><School size={25} /></div>
-          <div><strong>VMHS</strong><span>School ERP</span></div>
-          <button className="mobile-close icon-button" onClick={() => setSidebarOpen(false)}><X size={19} /></button>
-        </div>
+      
+<aside className={`sidebar ${sidebarOpen ? "sidebar-open" : ""}`}>
+  <div className="brand">
+    <div className="brand-icon"><School size={25} /></div>
+    <div>
+      <strong>VMHS</strong>
+      <span>{currentUser?.is_student ? "Student Portal" : "School ERP"}</span>
+    </div>
+    <button
+      className="mobile-close icon-button"
+      onClick={() => setSidebarOpen(false)}
+    >
+      <X size={19} />
+    </button>
+  </div>
 
-        <div className="nav-label">MAIN MENU</div>
-        <nav className="sidebar-nav">
-          {visibleNavItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.key}
-                className={`nav-item ${activePage === item.key ? "nav-active" : ""}`}
-                onClick={() => {
-                  setActivePage(item.key);
-                  setSidebarOpen(false);
-                }}
-              >
-                <Icon size={19} />
-                <span>{item.title}</span>
-                {activePage === item.key && <ChevronDown className="nav-indicator" size={15} />}
-              </button>
-            );
-          })}
-        </nav>
+  <div className="nav-label">
+    {currentUser?.is_student ? "STUDENT MENU" : "MAIN MENU"}
+  </div>
 
-        <div className="sidebar-bottom">
-          <button className="nav-item" onClick={() => setActivePage("settings")}>
-            <Settings size={19} /><span>Settings</span>
-          </button>
-          <button className="nav-item logout-item" onClick={handleLogout}>
-            <LogOut size={19} /><span>Logout</span>
-          </button>
-        </div>
-      </aside>
+  <nav className="sidebar-nav">
+    {(currentUser?.is_student ? studentNavItems : visibleNavItems).map((item) => {
+      const Icon = item.icon;
 
-      <main className="main-area">
-        <header className="topbar">
-          <div className="topbar-left">
-            <button className="icon-button menu-toggle" onClick={() => setSidebarOpen(true)}><Menu size={22} /></button>
-            <div className="breadcrumb">
-  VMHS <span>/</span>{" "}
-  {activePage === "dashboard"
-    ? "Dashboard"
-    : activePage === "settings"
-      ? "Settings"
-      : activePageInfo?.title || activeModule?.title || ""}
-</div>
-          </div>
-          <div className="topbar-right">
-            <span className="admin-label">
-  <UserRound size={17} />
-  {currentUser
-    ? `${currentUser.username} (${userRole || "No Role"})`
-    : "Loading user..."}
-</span>
-            <button className="icon-button" title="Logout" onClick={handleLogout}><LogOut size={19} /></button>
-          </div>
-        </header>
+      return (
+        <button
+          key={item.key}
+          className={`nav-item ${activePage === item.key ? "nav-active" : ""}`}
+          onClick={() => {
+            setActivePage(item.key);
+            setSidebarOpen(false);
+          }}
+        >
+          <Icon size={19} />
+          <span>{item.title}</span>
+          {activePage === item.key && (
+            <ChevronDown className="nav-indicator" size={15} />
+          )}
+        </button>
+      );
+    })}
+  </nav>
 
-        {lookupError && (
-          <div className="global-error"><AlertCircle size={16} /> Some dropdown data could not load: {lookupError}</div>
-        )}
+  <div className="sidebar-bottom">
+    {!currentUser?.is_student && (
+      <button className="nav-item" onClick={() => setActivePage("settings")}>
+        <Settings size={19} />
+        <span>Settings</span>
+      </button>
+    )}
 
-        {activePage === "dashboard" ? (
-  <Dashboard onNavigate={setActivePage} role={userRole} />
-) : PAGE_MODULES[activePage]?.length > 1 ? (
-  <GroupedModulePage
-    key={activePage}
-    pageKey={activePage}
-    lookup={lookup}
-    onDataChanged={loadLookup}
+    <button className="nav-item logout-item" onClick={handleLogout}>
+      <LogOut size={19} />
+      <span>Logout</span>
+    </button>
+  </div>
+</aside>
+
+
+      
+<main className="main-area">
+  <header className="topbar">
+    <div className="topbar-left">
+      <button
+        className="icon-button menu-toggle"
+        onClick={() => setSidebarOpen(true)}
+      >
+        <Menu size={22} />
+      </button>
+
+      <div className="breadcrumb">
+        VMHS <span>/</span>{" "}
+        {activePage === "dashboard"
+          ? "Dashboard"
+          : activePage === "settings"
+            ? "Settings"
+            : activeModule?.title || activePage}
+      </div>
+    </div>
+
+    <div className="topbar-right">
+      <span className="admin-label">
+        <UserRound size={17} />
+        {currentUser
+          ? `${currentUser.username} (${userRole || "No Role"})`
+          : "Loading user..."}
+      </span>
+
+      <button
+        className="icon-button"
+        title="Logout"
+        onClick={handleLogout}
+      >
+        <LogOut size={19} />
+      </button>
+    </div>
+  </header>
+
+  
+{/* Main page content */}
+{currentUser?.is_student ? (
+  <StudentDashboard activePage={activePage} />
+) : activePage === "dashboard" ? (
+  <Dashboard
+    onNavigate={setActivePage}
     role={userRole}
   />
-) : activeModule ? (
-  <ModulePage
-    key={activeModule.key}
-    module={activeModule}
-    lookup={lookup}
-    onDataChanged={loadLookup}
-    canAdd={canDo(userRole, activeModule.key, "add")}
-    canEdit={canDo(userRole, activeModule.key, "change")}
-    canDelete={canDo(userRole, activeModule.key, "delete")}
-  />
-) : (
-          <div className="page-content">
-            <div className="page-heading">
-              <div><h1>Settings</h1><p>VMHS School ERP application settings.</p></div>
-            </div>
-            <div className="content-card settings-card">
-              <Settings size={28} />
-              <h2>Application Settings</h2>
-              <p>System configuration and user settings can be added here in a future phase.</p>
-              <button className="secondary-button" onClick={handleLogout}><LogOut size={16} /> Logout</button>
-            </div>
-          </div>
-        )}
-      </main>
+) : activePage === "settings" ? (
+    <div className="page-content">
+      <div className="page-heading">
+        <div>
+          <h1>Settings</h1>
+          <p>VMHS School ERP application settings.</p>
+        </div>
+      </div>
+
+      <div className="content-card settings-card">
+        <Settings size={28} />
+        <h2>Application Settings</h2>
+        <p>
+          System configuration and user settings can be added here
+          in a future phase.
+        </p>
+        <button
+          className="secondary-button"
+          onClick={handleLogout}
+        >
+          <LogOut size={16} /> Logout
+        </button>
+      </div>
     </div>
-  );
+
+  ) : PAGE_MODULES[activePage]?.length ? (
+    <GroupedModulePage
+      pageKey={activePage}
+      lookup={lookup}
+      onDataChanged={loadLookup}
+      role={userRole}
+    />
+  ) : activeModule ? (
+    <ModulePage
+      module={activeModule}
+      lookup={lookup}
+      onDataChanged={loadLookup}
+      role={userRole}
+    />
+  ) : null}
+</main>
+</div>
+);
 }
