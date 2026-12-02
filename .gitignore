@@ -9,47 +9,33 @@ venv/
 .venv/
 env/
 
-# Django database and generated files
-*.sqlite3
-*.log
-media/
-staticfiles/
-
-
-# Python cache files
-__pycache__/
-*.py[cod]
-*.pyo
-
-# Python virtual environments
-venv/
-.venv/
-env/
+# Environment variables
+.env
+.env.*
+!.env.example
 
 # Django database and generated files
 *.sqlite3
 *.log
 media/
 staticfiles/
-
-
 
 # Node dependencies and build files
 node_modules/
 dist/
+
+# Django database and generated files
+*.sqlite3
+*.log
+media/
+staticfiles/
 
 # IDE and operating system files
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
-
 *.pyc
 
 # Django
 db.sqlite3
-
-# Environment variables
-.env
-.env.*
-!.env.example
