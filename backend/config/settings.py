@@ -100,6 +100,16 @@ else:
         }
     }
 
+# Additional connection to the deployed Render PostgreSQL database
+RENDER_DATABASE_URL = os.getenv("RENDER_DATABASE_URL")
+
+if RENDER_DATABASE_URL:
+    DATABASES["render"] = dj_database_url.parse(
+        RENDER_DATABASE_URL,
+        conn_max_age=600,
+        ssl_require=True,
+    )
+    
 AUTH_PASSWORD_VALIDATORS = [
     {
         "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
