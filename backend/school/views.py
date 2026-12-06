@@ -1,5 +1,6 @@
 
 from django.contrib.gis import serializers
+from requests import request
 from rest_framework import viewsets
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
@@ -348,7 +349,13 @@ class AttendanceViewSet(BaseViewSet):
         class_id = request.data.get("class_id")
         section_id = request.data.get("section_id")
         date_value = request.data.get("date")
-        records = request.data.get("students", [])
+
+        records = request.data.get("records")
+        if records is None:
+            records = request.data.get("students")
+
+        if records is None:
+            records = []
 
         if not class_id or not section_id or not date_value:
             return Response(
