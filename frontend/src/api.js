@@ -2,7 +2,7 @@
 import axios from "axios";
 
 const api = axios.create({
-  baseURL: "https://vmhs-erp.onrender.com/api/",
+  baseURL: "http://127.0.0.1:8000/api/",
   headers: {
     "Content-Type": "application/json",
   },
@@ -104,4 +104,7 @@ export async function getCurrentUser() {
   const response = await api.get("me/");
   return response.data;
 }
+
+
 export default api;
+

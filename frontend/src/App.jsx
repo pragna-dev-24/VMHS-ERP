@@ -40,6 +40,7 @@ const modules = [
     icon: Users,
     fields: [
       { name: "employee_id", label: "Employee ID", required: true },
+      { name: "portal_password", label: "Login Password", type: "password" },
       { name: "first_name", label: "First Name", required: true },
       { name: "last_name", label: "Last Name" },
       { name: "email", label: "Email", type: "email" },
@@ -48,8 +49,65 @@ const modules = [
       { name: "joining_date", label: "Joining Date", type: "date" },
       { name: "is_active", label: "Active Teacher", type: "boolean" },
     ],
-    columns: ["employee_id", "first_name", "last_name", "email", "phone", "is_active"],
+    columns: ["employee_id", "first_name", "last_name", "email", "phone", "has_login", "is_active"],
   },
+
+  {
+  key: "teacher-assignments",
+  title: "Teacher Assignments",
+  endpoint: "teacher-assignments/",
+  icon: Users,
+  fields: [
+    {
+      name: "teacher",
+      label: "Teacher",
+      type: "relation",
+      source: "teachers",
+      required: true,
+    },
+    {
+      name: "academic_year",
+      label: "Academic Year",
+      type: "relation",
+      source: "academic-years",
+      required: true,
+    },
+    {
+      name: "school_class",
+      label: "Class",
+      type: "relation",
+      source: "classes",
+      required: true,
+    },
+    {
+      name: "section",
+      label: "Section",
+      type: "relation",
+      source: "sections",
+      required: true,
+    },
+    {
+      name: "subject",
+      label: "Subject",
+      type: "relation",
+      source: "subjects",
+      required: true,
+    },
+    {
+      name: "is_class_teacher",
+      label: "Class Teacher",
+      type: "boolean",
+    },
+  ],
+  columns: [
+    "teacher_name",
+    "academic_year_name",
+    "class_name",
+    "section_name",
+    "subject_name",
+    "is_class_teacher",
+  ],
+},
   {
     key: "parents", title: "Parents", endpoint: "parents/",
     icon: UserRound,
@@ -175,6 +233,7 @@ const modules = [
 const pageModules = [
   { key: "students", title: "Students", icon: GraduationCap },
   { key: "teachers", title: "Teachers", icon: Users },
+  { key: "teacher-assignments", title: "Teacher Assignments", icon: Users },
   { key: "parents", title: "Parents", icon: UserRound },
   { key: "classes", title: "Classes", icon: School },
   { key: "academic-years", title: "Academic Years", icon: CalendarCheck },
@@ -188,6 +247,7 @@ const pageModules = [
 const PAGE_MODULES = {
   students: ["students"],
   teachers: ["teachers"],
+  "teacher-assignments": ["teacher-assignments"],
   parents: ["parents"],
   classes: ["classes", "sections"],
   "academic-years": ["academic-years"],
@@ -205,15 +265,15 @@ const navItems = [
 
 const ROLE_ACCESS = {
   Admin: [
-    "dashboard", "students", "teachers", "parents", "classes",
-    "academic-years", "subjects", "attendance", "payments",
-    "results", "notices",
+    "dashboard", "students", "teachers", "teacher-assignments",
+    "parents", "classes", "academic-years", "subjects",
+    "attendance", "payments", "results", "notices",
   ],
 
   Principal: [
-    "dashboard", "students", "teachers", "parents", "classes",
-    "academic-years", "subjects", "attendance", "payments",
-    "results", "notices",
+    "dashboard", "students", "teachers", "teacher-assignments",
+    "parents", "classes", "academic-years", "subjects",
+    "attendance", "payments", "results", "notices",
   ],
 
   Teacher: [
@@ -238,6 +298,7 @@ const WRITE_ACCESS = {
   },
 
   Principal: {
+    "teacher-assignments": ["add", "change"],
     attendance: ["add", "change"],
     results: ["add", "change"],
     notices: ["add", "change"],
@@ -472,12 +533,6 @@ const result = {
 keys.forEach((key, index) => {
   result[key] = getRows(responses[index].data);
 });
-
-setData(result);
-
-      keys.forEach((key, index) => {
-        result[key] = getRows(responses[index].data);
-      });
 
       setData(result);
     } catch (err) {
@@ -956,19 +1011,24 @@ function StudentDashboard({ activePage }) {
 
 function RecordForm({ module, record, lookup, onSave, onClose, saving }) {
   const [form, setForm] = useState(() => {
-    const initial = {};
-    module.fields.forEach((field) => {
-      const value = record?.[field.name];
-      if (field.type === "boolean") {
-        initial[field.name] = value ?? (field.name === "is_active");
-      } else if (field.type === "multi-relation") {
-        initial[field.name] = Array.isArray(value) ? value.map(String) : [];
-      } else {
-        initial[field.name] = value === null || value === undefined ? "" : String(value);
-      }
-    });
-    return initial;
+  const initial = {};
+
+  module.fields.forEach((field) => {
+    if (field.type === "password") {
+      initial[field.name] = "";
+    } else if (field.type === "boolean") {
+      initial[field.name] = record
+        ? Boolean(record[field.name])
+        : false;
+    } else if (field.type === "multi-relation") {
+      initial[field.name] = record?.[field.name] || [];
+    } else {
+      initial[field.name] = record?.[field.name] ?? "";
+    }
   });
+
+  return initial;
+});
 
   const [formError, setFormError] = useState("");
 
@@ -984,6 +1044,9 @@ function RecordForm({ module, record, lookup, onSave, onClose, saving }) {
 
     for (const field of module.fields) {
       let value = form[field.name];
+        if (field.type === "password" && !value) {
+          continue;
+        }
 
       if (field.type === "boolean") {
         payload[field.name] = Boolean(value);
@@ -1366,6 +1429,427 @@ function ModulePage({
   );
 }
 
+function AttendancePage({ lookup, currentUser, role }) {
+  const today = new Date();
+  const localDate = [
+    today.getFullYear(),
+    String(today.getMonth() + 1).padStart(2, "0"),
+    String(today.getDate()).padStart(2, "0"),
+  ].join("-");
+
+  const [classId, setClassId] = useState("");
+  const [sectionId, setSectionId] = useState("");
+  const [date, setDate] = useState(localDate);
+  const [students, setStudents] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  // Read the teacher's assigned classes and sections.
+  const assignments = currentUser?.assignments || [];
+  console.log("Teacher user:", currentUser);
+console.log("Teacher assignments:", assignments);
+console.log("Selected values:", { classId, sectionId, date });
+
+  function getId(value) {
+  if (value && typeof value === "object") {
+    return String(value.id ?? value.pk ?? "");
+  }
+  return String(value ?? "");
+}
+
+  const teacherClasses = assignments
+  .map((item) => {
+    const id = getId(
+      item.school_class_id ??
+      item.school_class ??
+      item.class_id ??
+      item.school_class?.id
+    );
+
+    const classRecord = (lookup.classes || []).find(
+      (c) => String(c.id) === id
+    );
+
+    return {
+      id,
+      name:
+        item.class_name ||
+        item.school_class_name ||
+        classRecord?.name ||
+        `Class ${id}`,
+    };
+  })
+  .filter((item) => item.id && item.id !== "undefined")
+  .filter((item, index, array) =>
+    array.findIndex((other) => other.id === item.id) === index
+  );
+
+  const availableClasses = role === "Teacher"
+    ? teacherClasses
+    : (lookup.classes || []).map((item) => ({
+        id: String(item.id),
+        name: item.name,
+      }));
+
+  const availableSections = role === "Teacher"
+    ? assignments
+        .filter((item) =>
+          getId(item.school_class_id ?? item.school_class ?? item.class_id) === classId
+        )
+        .map((item) => ({
+          id: getId(item.section_id ?? item.section),
+          name: item.section_name ||
+            lookup.sections?.find(
+              (s) => String(s.id) === getId(item.section_id ?? item.section)
+            )?.name,
+        }))
+        .filter((item) => item.id)
+        .filter((item, index, array) =>
+          array.findIndex((other) => other.id === item.id) === index
+        )
+    : (lookup.sections || [])
+        .filter((item) =>
+          String(item.school_class_id ?? item.school_class) === classId
+        )
+        .map((item) => ({
+          id: String(item.id),
+          name: item.name,
+        }));
+  console.log("Teacher user:", currentUser);
+console.log("Teacher assignments:", assignments);
+console.log("Available classes:", availableClasses);
+console.log("Available sections:", availableSections);
+console.log("Selected values:", { classId, sectionId, date });
+
+  async function loadRegister() {
+    if (!classId || !sectionId || !date) {
+      setStudents([]);
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setNotice("");
+
+    try {
+      const response = await api.get("attendance/class-register/", {
+        params: {
+          class_id: classId,
+          section_id: sectionId,
+          date: date,
+        },
+      });
+
+      const rows = response.data.students || [];
+
+      setStudents(
+        rows.map((student) => ({
+          ...student,
+          status: student.status || "Present",
+          remarks: student.remarks || "",
+        }))
+      );
+    } catch (err) {
+      setStudents([]);
+      setError(getErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+  if (!classId || !sectionId || !date) return;
+
+  let cancelled = false;
+
+  const fetchRegister = async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const response = await api.get("attendance/class-register/", {
+        params: {
+          class_id: classId,
+          section_id: sectionId,
+          date,
+        },
+      });
+
+      if (!cancelled) {
+        setStudents(
+          (response.data.students || []).map((student) => ({
+            ...student,
+            status: student.status || "Present",
+            remarks: student.remarks || "",
+          }))
+        );
+      }
+    } catch (err) {
+      if (!cancelled) {
+        setStudents([]);
+        setError(getErrorMessage(err));
+      }
+    } finally {
+      if (!cancelled) {
+        setLoading(false);
+      }
+    }
+  };
+
+  fetchRegister();
+
+  return () => {
+    cancelled = true;
+  };
+}, [classId, sectionId, date]);
+
+  function updateStudent(studentId, field, value) {
+    setStudents((current) =>
+      current.map((student) =>
+        String(student.student_id) === String(studentId)
+          ? { ...student, [field]: value }
+          : student
+      )
+    );
+  }
+  function markAllStudents(status) {
+  setStudents((current) =>
+    current.map((student) => ({
+      ...student,
+      status: status,
+    }))
+  );
+
+  setError("");
+  setNotice("");
+}
+
+  async function saveAttendance() {
+    if (!classId || !sectionId || !date) {
+      setError("Please select a class, section and date.");
+      return;
+    }
+
+    if (students.length === 0) {
+      setError("There are no students to save.");
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+    setNotice("");
+
+    try {
+      const payload = {
+        class_id: Number(classId),
+        section_id: Number(sectionId),
+        date: date,
+        records: students.map((student) => ({
+          student_id: student.student_id,
+          status: student.status,
+          remarks: student.remarks || "",
+        })),
+      };
+
+      await api.post("attendance/save-class-register/", payload);
+
+      setNotice("Attendance saved successfully.");
+      await loadRegister();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="page-content">
+      <div className="page-heading">
+        <div>
+          <h1>Attendance</h1>
+          <p>Select a class and section to mark student attendance.</p>
+        </div>
+      </div>
+
+      <div className="content-card">
+        <div className="form-grid">
+          <div className="form-field">
+            <label>Class</label>
+            <select
+              value={classId}
+              onChange={(e) => {
+                setClassId(e.target.value);
+                setSectionId("");
+                setStudents([]);
+              }}
+            >
+              <option value="">Select Class</option>
+              {availableClasses.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name || `Class ${item.id}`}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="form-field">
+            <label>Section</label>
+            <select
+              value={sectionId}
+              disabled={!classId}
+              onChange={(e) => setSectionId(e.target.value)}
+            >
+              <option value="">Select Section</option>
+              {availableSections.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name || `Section ${item.id}`}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="form-field">
+            <label>Date</label>
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </div>
+        </div>
+      </div>
+
+      {error && (
+        <div className="error-message">
+          <AlertCircle size={17} /> {error}
+        </div>
+      )}
+
+      {notice && (
+        <div className="success-message">
+          <CheckCircle size={17} /> {notice}
+        </div>
+      )}
+
+      <div className="content-card">
+        <div className="card-heading">
+          <h2>Student Attendance Register</h2>
+          <span>{students.length} students</span>
+        </div>
+
+        {loading ? (
+          <div className="loading-state">
+            <LoaderCircle className="spin" /> Loading students...
+          </div>
+        ) : !classId || !sectionId ? (
+          <div className="empty-state">
+            Please select a class and section.
+          </div>
+        ) : students.length === 0 ? (
+          <div className="empty-state">
+            No students found for this class and section.
+          </div>
+        ) : (
+          <>
+            <div className="table-wrap">
+              <table>
+              <div className="attendance-bulk-actions">
+  <button
+    type="button"
+    className="primary-button"
+    onClick={() => markAllStudents("Present")}
+    disabled={saving}
+  >
+    <CheckCircle size={17} />
+    Mark All Present
+  </button>
+
+  <button
+    type="button"
+    className="secondary-button"
+    onClick={() => markAllStudents("Absent")}
+    disabled={saving}
+  >
+    <X size={17} />
+    Mark All Absent
+  </button>
+</div>
+                <thead>
+                  <tr>
+                    <th>Student</th>
+                    <th>Attendance Status</th>
+                    <th>Remarks</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {students.map((student) => (
+                    <tr key={student.student_id}>
+                      <td>{student.student_name}</td>
+                      <td>
+                        <select
+  value={student.status}
+  onChange={(e) =>
+    updateStudent(
+      student.student_id,
+      "status",
+      e.target.value
+    )
+  }
+>
+  <option value="Present">Present</option>
+  <option value="Absent">Absent</option>
+</select>
+                      </td>
+                      <td>
+                        <input
+                          value={student.remarks}
+                          placeholder="Optional remarks"
+                          onChange={(e) =>
+                            updateStudent(
+                              student.student_id,
+                              "remarks",
+                              e.target.value
+                            )
+                          }
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="modal-actions">
+              <button
+                className="secondary-button"
+                onClick={loadRegister}
+                disabled={saving}
+              >
+                <RefreshCw size={16} /> Reload
+              </button>
+
+              <button
+                className="primary-button"
+                onClick={saveAttendance}
+                disabled={saving}
+              >
+                {saving ? (
+                  <LoaderCircle className="spin" size={17} />
+                ) : (
+                  <CheckCircle size={17} />
+                )}
+                {saving ? "Saving..." : "Save Attendance"}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function GroupedModulePage({ pageKey, lookup, onDataChanged, role }) {
   const moduleKeys = PAGE_MODULES[pageKey] || [];
 
@@ -1595,7 +2079,13 @@ return (
 
   <div className="sidebar-bottom">
     {!currentUser?.is_student && (
-      <button className="nav-item" onClick={() => setActivePage("settings")}>
+      <button
+        className="nav-item"
+        onClick={() => {
+          setActivePage("settings");
+          setSidebarOpen(false);
+        }}
+      >
         <Settings size={19} />
         <span>Settings</span>
       </button>
@@ -1682,19 +2172,29 @@ return (
       </div>
     </div>
 
-  ) : PAGE_MODULES[activePage]?.length ? (
+    ) : activePage === "attendance" ? (
+  <AttendancePage
+    lookup={lookup}
+    currentUser={currentUser}
+    role={userRole}
+  />
+) : PAGE_MODULES[activePage]?.length ? (
     <GroupedModulePage
+      key={activePage}
       pageKey={activePage}
       lookup={lookup}
       onDataChanged={loadLookup}
       role={userRole}
     />
-  ) : activeModule ? (
+    
+    ) : activeModule ? (
     <ModulePage
       module={activeModule}
       lookup={lookup}
       onDataChanged={loadLookup}
-      role={userRole}
+      canAdd={canDo(userRole, activeModule.key, "add")}
+      canEdit={canDo(userRole, activeModule.key, "change")}
+      canDelete={canDo(userRole, activeModule.key, "delete")}
     />
   ) : null}
 </main>

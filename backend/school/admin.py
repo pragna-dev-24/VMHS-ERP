@@ -9,6 +9,7 @@ from .models import (
     Section,
     Parent,
     Subject,
+    TeacherAssignment,
     Student,
     Attendance,
     FeeStructure,
@@ -19,6 +20,9 @@ from .models import (
 )
 from django.core.exceptions import ValidationError
 from django.contrib.auth.password_validation import validate_password
+from django import forms
+from django.contrib.auth.models import Group
+
 
 @admin.register(AcademicYear)
 class AcademicYearAdmin(admin.ModelAdmin):
@@ -37,9 +41,61 @@ class TeacherAdmin(admin.ModelAdmin):
         "phone",
         "is_active",
     )
+    class Meta:
+        model = Teacher
+        fields = "__all__"
+
     list_filter = ("is_active",)
     search_fields = ("employee_id", "first_name", "last_name", "email")
 
+    def login_status(self, obj):
+        return "Created" if obj.user_id else "Not created"
+
+    login_status.short_description = "Login Account"
+
+    def save_model(self, request, obj, form, change):
+        password = form.cleaned_data.get("portal_password")
+
+        if obj.user_id:
+            user = obj.user
+            user.username = obj.employee_id
+            user.email = obj.email or ""
+            if password:
+                user.set_password(password)
+            user.save()
+        elif password:
+            user = User.objects.create_user(
+                username=obj.employee_id,
+                password=password,
+                email=obj.email or "",
+            )
+            obj.user = user
+
+            group, _ = Group.objects.get_or_create(name="Teacher")
+            user.groups.add(group)
+
+        super().save_model(request, obj, form, change)
+@admin.register(TeacherAssignment)
+class TeacherAssignmentAdmin(admin.ModelAdmin):
+    list_display = (
+        "teacher",
+        "academic_year",
+        "school_class",
+        "section",
+        "subject",
+        "is_class_teacher",
+    )
+    list_filter = (
+        "academic_year",
+        "school_class",
+        "subject",
+        "is_class_teacher",
+    )
+    search_fields = (
+        "teacher__employee_id",
+        "teacher__first_name",
+        "teacher__last_name",
+    )
 
 @admin.register(SchoolClass)
 class SchoolClassAdmin(admin.ModelAdmin):

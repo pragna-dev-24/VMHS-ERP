@@ -19,6 +19,9 @@ from .views import (
     ExamViewSet,
     ResultViewSet,
     NoticeViewSet,
+    TeacherAssignmentViewSet,
+    attendance_class_register,
+    attendance_bulk_save,
     student_portal_profile,
 student_portal_attendance,
 student_portal_payments,
@@ -33,8 +36,9 @@ router.register("classes", SchoolClassViewSet)
 router.register("sections", SectionViewSet)
 router.register("parents", ParentViewSet)
 router.register("subjects", SubjectViewSet)
-router.register("students", StudentViewSet)
-router.register("attendance", AttendanceViewSet)
+router.register("students", StudentViewSet, basename="student")
+router.register("attendance", AttendanceViewSet, basename="attendance")
+router.register("teacher-assignments", TeacherAssignmentViewSet, basename="teacher-assignment")
 router.register("fee-structures", FeeStructureViewSet)
 router.register("payments", PaymentViewSet)
 router.register("exams", ExamViewSet)
@@ -49,5 +53,15 @@ urlpatterns = [
     path("student-portal/attendance/", student_portal_attendance, name="student-portal-attendance"),
     path("student-portal/payments/", student_portal_payments, name="student-portal-payments"),
     path("student-portal/results/", student_portal_results, name="student-portal-results"),
+    path(
+    "attendance/class-register/",
+    attendance_class_register,
+    name="attendance-class-register",
+),
+path(
+    "attendance/bulk/",
+    attendance_bulk_save,
+    name="attendance-bulk-save",
+),
     path("", include(router.urls)),
 ]

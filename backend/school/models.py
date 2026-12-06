@@ -12,7 +12,15 @@ class AcademicYear(models.Model):
         return self.name
 
 
+
 class Teacher(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="teacher_profile"
+    )
     employee_id = models.CharField(max_length=20, unique=True)
     first_name = models.CharField(max_length=100)
     last_name = models.CharField(max_length=100, blank=True)
@@ -24,7 +32,6 @@ class Teacher(models.Model):
 
     def __str__(self):
         return f"{self.first_name} {self.last_name}".strip()
-
 
 class SchoolClass(models.Model):
     name = models.CharField(max_length=50, unique=True)
@@ -75,6 +82,55 @@ class Subject(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class TeacherAssignment(models.Model):
+    teacher = models.ForeignKey(
+        Teacher,
+        on_delete=models.CASCADE,
+        related_name="assignments"
+    )
+    academic_year = models.ForeignKey(
+        AcademicYear,
+        on_delete=models.CASCADE,
+        related_name="teacher_assignments"
+    )
+    school_class = models.ForeignKey(
+        SchoolClass,
+        on_delete=models.CASCADE,
+        related_name="teacher_assignments"
+    )
+    section = models.ForeignKey(
+        Section,
+        on_delete=models.CASCADE,
+        related_name="teacher_assignments"
+    )
+    subject = models.ForeignKey(
+        Subject,
+        on_delete=models.CASCADE,
+        related_name="teacher_assignments"
+    )
+    is_class_teacher = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=[
+                    "teacher",
+                    "academic_year",
+                    "school_class",
+                    "section",
+                    "subject"
+                ],
+                name="unique_teacher_class_section_subject"
+            )
+        ]
+
+    def __str__(self):
+        return (
+            f"{self.teacher} - {self.school_class} "
+            f"{self.section} - {self.subject}"
+        )
 
 
 class Student(models.Model):
@@ -152,6 +208,7 @@ class Attendance(models.Model):
         related_name="attendance_records"
     )
     date = models.DateField()
+    
     status = models.CharField(
         max_length=10,
         choices=Status.choices,

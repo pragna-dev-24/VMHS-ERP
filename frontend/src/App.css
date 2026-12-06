@@ -1030,3 +1030,23 @@ tbody tr:hover {
     padding: 16px;
   }
 }
+
+/* Attendance bulk buttons */
+
+.attendance-bulk-actions {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.attendance-bulk-actions button {
+  background: #3567d8;
+  color: white;
+  border: 1px solid #3567d8;
+  min-width: 150px;
+}
+
+.attendance-bulk-actions button:hover {
+  background: #2855bb;
+}

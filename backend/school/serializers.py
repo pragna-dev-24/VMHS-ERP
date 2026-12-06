@@ -1,10 +1,13 @@
 
 from rest_framework import serializers
 from .models import (
-    AcademicYear, Teacher, SchoolClass, Section, Parent, Subject,
+    AcademicYear, Teacher, SchoolClass, Section, Parent, Subject, TeacherAssignment,
     Student, Attendance, FeeStructure, Payment, Exam, Result, Notice,
 )
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 
+User = get_user_model()
 
 class AcademicYearSerializer(serializers.ModelSerializer):
     class Meta:
@@ -21,11 +24,103 @@ class AcademicYearSerializer(serializers.ModelSerializer):
         return attrs
 
 
+
 class TeacherSerializer(serializers.ModelSerializer):
+    portal_password = serializers.CharField(
+        write_only=True, required=False, allow_blank=False
+    )
+    has_login = serializers.SerializerMethodField()
+
     class Meta:
         model = Teacher
         fields = "__all__"
+        read_only_fields = ("user",)
 
+    def get_has_login(self, obj):
+        return bool(obj.user_id)
+
+    def create(self, validated_data):
+        password = validated_data.pop("portal_password", None)
+        teacher = Teacher.objects.create(**validated_data)
+
+        if password:
+            user = User.objects.create_user(
+                username=teacher.employee_id,
+                password=password,
+                email=teacher.email or "",
+            )
+            teacher.user = user
+            teacher.save(update_fields=["user"])
+
+            group, _ = Group.objects.get_or_create(name="Teacher")
+            user.groups.add(group)
+
+        return teacher
+
+    def update(self, instance, validated_data):
+        password = validated_data.pop("portal_password", None)
+
+        for key, value in validated_data.items():
+            setattr(instance, key, value)
+        instance.save()
+
+        if password:
+            if instance.user_id:
+                user = instance.user
+                user.set_password(password)
+                user.save()
+            else:
+                user = User.objects.create_user(
+                    username=instance.employee_id,
+                    password=password,
+                    email=instance.email or "",
+                )
+                instance.user = user
+                instance.save(update_fields=["user"])
+
+                group, _ = Group.objects.get_or_create(name="Teacher")
+                user.groups.add(group)
+
+        return instance
+
+
+class TeacherAssignmentSerializer(serializers.ModelSerializer):
+    teacher_name = serializers.SerializerMethodField()
+
+    def get_teacher_name(self, obj):
+        return str(obj.teacher)
+
+    class_name = serializers.CharField(
+        source="school_class.name", read_only=True
+    )
+    section_name = serializers.CharField(
+        source="section.name", read_only=True
+    )
+    subject_name = serializers.CharField(
+        source="subject.name", read_only=True
+    )
+    academic_year_name = serializers.CharField(
+        source="academic_year.name", read_only=True
+    )
+
+    class Meta:
+        model = TeacherAssignment
+        fields = "__all__"
+
+    def validate(self, attrs):
+        school_class = attrs.get(
+            "school_class",
+            getattr(self.instance, "school_class", None)
+        )
+        section = attrs.get(
+            "section",
+            getattr(self.instance, "section", None)
+        )
+        if section and school_class and section.school_class_id != school_class.id:
+            raise serializers.ValidationError({
+                "section": "This section does not belong to the selected class."
+            })
+        return attrs
 
 class SchoolClassSerializer(serializers.ModelSerializer):
     class Meta:
@@ -143,18 +238,15 @@ class StudentPortalProfileSerializer(serializers.ModelSerializer):
         return f"{obj.parent.first_name} {obj.parent.last_name}".strip()
     
 class AttendanceSerializer(serializers.ModelSerializer):
-    student_name = serializers.SerializerMethodField()
-    admission_number = serializers.CharField(
-        source="student.admission_number", read_only=True
+
+    student_name = serializers.CharField(
+        source="student.__str__",
+        read_only=True
     )
 
     class Meta:
         model = Attendance
         fields = "__all__"
-
-    def get_student_name(self, obj):
-        return f"{obj.student.first_name} {obj.student.last_name}".strip()
-
 
 class FeeStructureSerializer(serializers.ModelSerializer):
     school_class_name = serializers.CharField(
